@@ -1,0 +1,56 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+/* PDF.js text layer — makes text selectable over the canvas */
+.pdf-text-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  line-height: 1;
+  color: transparent;
+  user-select: text;
+  cursor: text;
+}
+
+.pdf-text-layer span {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+
+.pdf-text-layer ::selection {
+  background: rgba(0, 0, 255, 0.25);
+  color: transparent;
+}
+
+/* Toolbar button base style */
+.toolbar-btn {
+  @apply px-2 py-1 rounded text-sm hover:bg-gray-200 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed;
+}
+
+/* Sepia theme */
+.sepia-mode {
+  filter: sepia(30%);
+}
+
+.sepia-mode .pdf-page-container {
+  filter: sepia(20%);
+}

@@ -1,0 +1,89 @@
+import { create } from 'zustand'
+import * as pdfjsLib from 'pdfjs-dist'
+import type { PDFDocumentProxy } from 'pdfjs-dist'
+import { v4 as uuid } from 'uuid'
+import type { DocumentTab } from '@shared/types'
+
+interface DocMeta {
+  pdfDoc: PDFDocumentProxy
+  zoom: number
+  currentPage: number
+}
+
+interface DocumentState {
+  tabs: DocumentTab[]
+  activeTabId: string | null
+  docs: Record<string, DocMeta>
+
+  openFile: (filePath: string, fileName: string, data: Uint8Array) => Promise<void>
+  closeTab: (tabId: string) => void
+  setActiveTab: (tabId: string) => void
+  setZoom: (tabId: string, zoom: number) => void
+  setCurrentPage: (tabId: string, page: number) => void
+  markDirty: (tabId: string, dirty: boolean) => void
+
+  activeDoc: () => PDFDocumentProxy | null
+  activeMeta: () => DocMeta | null
+  activeTabData: () => DocumentTab | null
+}
+
+export const useDocumentStore = create<DocumentState>((set, get) => ({
+  tabs: [],
+  activeTabId: null,
+  docs: {},
+
+  openFile: async (filePath, fileName, data) => {
+    const id = uuid()
+    const pdfDoc = await pdfjsLib.getDocument({ data }).promise
+    set((s) => ({
+      tabs: [...s.tabs, { id, filePath, fileName, isDirty: false }],
+      activeTabId: id,
+      docs: { ...s.docs, [id]: { pdfDoc, zoom: 1.0, currentPage: 1 } }
+    }))
+  },
+
+  closeTab: (tabId) => {
+    const { tabs, docs, activeTabId } = get()
+    docs[tabId]?.pdfDoc.destroy()
+    const remaining = tabs.filter((t) => t.id !== tabId)
+    const newDocs = { ...docs }
+    delete newDocs[tabId]
+    const newActive =
+      activeTabId === tabId
+        ? (remaining.length > 0 ? remaining[remaining.length - 1].id : null)
+        : activeTabId
+    set({ tabs: remaining, activeTabId: newActive, docs: newDocs })
+  },
+
+  setActiveTab: (tabId) => set({ activeTabId: tabId }),
+
+  setZoom: (tabId, zoom) =>
+    set((s) => ({
+      docs: { ...s.docs, [tabId]: { ...s.docs[tabId], zoom } }
+    })),
+
+  setCurrentPage: (tabId, page) =>
+    set((s) => ({
+      docs: { ...s.docs, [tabId]: { ...s.docs[tabId], currentPage: page } }
+    })),
+
+  markDirty: (tabId, dirty) =>
+    set((s) => ({
+      tabs: s.tabs.map((t) => (t.id === tabId ? { ...t, isDirty: dirty } : t))
+    })),
+
+  activeDoc: () => {
+    const { activeTabId, docs } = get()
+    return activeTabId ? (docs[activeTabId]?.pdfDoc ?? null) : null
+  },
+
+  activeMeta: () => {
+    const { activeTabId, docs } = get()
+    return activeTabId ? (docs[activeTabId] ?? null) : null
+  },
+
+  activeTabData: () => {
+    const { activeTabId, tabs } = get()
+    return tabs.find((t) => t.id === activeTabId) ?? null
+  }
+}))
