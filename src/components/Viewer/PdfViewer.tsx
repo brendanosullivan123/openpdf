@@ -58,7 +58,9 @@ export function PdfViewer() {
       renderingRef.current.add(pageNum)
 
       const page: PDFPageProxy = await pdfDoc.getPage(pageNum)
-      const scale = computeScale(baseSize) * window.devicePixelRatio
+      // Use at least 2× render resolution to stay sharp under Windows DPI scaling/emulation
+      const renderDpr = Math.max(window.devicePixelRatio, 2)
+      const scale = computeScale(baseSize) * renderDpr
       const viewport: PageViewport = page.getViewport({ scale })
 
       // Canvas
@@ -71,8 +73,8 @@ export function PdfViewer() {
       }
       canvas.width = viewport.width
       canvas.height = viewport.height
-      canvas.style.width = `${viewport.width / window.devicePixelRatio}px`
-      canvas.style.height = `${viewport.height / window.devicePixelRatio}px`
+      canvas.style.width = `${viewport.width / renderDpr}px`
+      canvas.style.height = `${viewport.height / renderDpr}px`
 
       const ctx = canvas.getContext('2d')!
       const renderTask = page.render({ canvasContext: ctx, viewport })

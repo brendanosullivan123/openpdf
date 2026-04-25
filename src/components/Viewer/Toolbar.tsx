@@ -18,7 +18,9 @@ export function Toolbar({ onOpen }: Props) {
 
   const adjustZoom = (delta: number) => {
     if (!activeTabId) return
-    const next = Math.min(5.0, Math.max(0.1, zoom + delta))
+    // When in a fit mode (zoom < 0), start adjusting from 100%
+    const base = zoom < 0 ? 1.0 : zoom
+    const next = Math.min(5.0, Math.max(0.1, base + delta))
     setZoom(activeTabId, parseFloat(next.toFixed(2)))
   }
 

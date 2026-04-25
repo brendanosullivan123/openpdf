@@ -12,7 +12,7 @@ export default defineConfig({
   },
   // Tauri expects the dev server at this port
   server: {
-    port: 5173,
+    port: 1420,
     strictPort: true
   },
   // Build output goes to dist/, which Tauri bundles

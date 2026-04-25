@@ -84,7 +84,7 @@ export default function App() {
       <div className="flex flex-1 overflow-hidden">
         <Sidebar />
         <main className="flex-1 overflow-hidden">
-          {activeDoc() ? <PdfViewer /> : <WelcomeScreen onOpen={handleOpen} />}
+          {activeDoc() ? <PdfViewer /> : <WelcomeScreen onOpen={handleOpen} onOpenPath={openFromPath} />}
         </main>
       </div>
       <StatusBar />
