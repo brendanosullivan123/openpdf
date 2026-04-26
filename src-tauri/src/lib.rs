@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
+use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager, WebviewWindow};
 
@@ -81,16 +82,30 @@ async fn print_window(window: WebviewWindow) -> Result<(), String> {
     window.print().map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+async fn get_open_with_path(app: AppHandle) -> Option<String> {
+    let state = app.state::<Mutex<Option<String>>>();
+    let guard = state.lock().unwrap();
+    guard.clone()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Capture the first .pdf argument passed on the command line (file association / CLI open)
+    let open_with_path: Option<String> = std::env::args()
+        .skip(1)
+        .find(|a| a.to_lowercase().ends_with(".pdf"));
+
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .manage(Mutex::new(open_with_path))
         .invoke_handler(tauri::generate_handler![
             read_file,
             write_file,
             get_recent_files,
             add_recent_file,
             print_window,
+            get_open_with_path,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

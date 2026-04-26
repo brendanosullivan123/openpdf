@@ -246,6 +246,13 @@ export default function App() {
     }
   })
 
+  // Open file passed via command-line (file association / CLI)
+  useEffect(() => {
+    invoke<string | null>('get_open_with_path').then((path) => {
+      if (path) openFromPath(path)
+    })
+  }, [])
+
   // Native file drag-and-drop via Tauri events
   useEffect(() => {
     const appWindow = getCurrentWebviewWindow()

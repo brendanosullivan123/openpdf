@@ -8,7 +8,8 @@ import { AnnotationLayer } from './AnnotationLayer'
 import { SearchHighlightLayer } from './SearchHighlightLayer'
 import { FormLayer } from './FormLayer'
 import { SignaturePad } from './SignaturePad'
-import type { Annotation, InkStroke, SearchMatch } from '@shared/types'
+import { AnnotationContextMenu } from './AnnotationContextMenu'
+import type { Annotation, InkStroke, SearchMatch, AnnotRect } from '@shared/types'
 
 interface PdfTextItem {
   str: string
@@ -165,6 +166,9 @@ export function PdfViewer() {
   const [drawState, setDrawState] = useState<DrawState | null>(null)
   const [signatePending, setSignaturePending] = useState<{ pageIndex: number; pdfX: number; pdfY: number } | null>(null)
   const pendingImageRef = useRef<{ data: string; mimeType: 'image/png' | 'image/jpeg'; aspectRatio: number } | null>(null)
+  const [textCtxMenu, setTextCtxMenu] = useState<{
+    x: number; y: number; pageIndex: number; rects: AnnotRect[]; text: string
+  } | null>(null)
 
   const activeStrokeWidth = 2
 
@@ -421,6 +425,37 @@ export function PdfViewer() {
     window.addEventListener('mouseup', onMouseUp)
     return () => window.removeEventListener('mouseup', onMouseUp)
   }, [activeTool, tabId, addAnnotation, computeScale, baseSize])
+
+  // Right-click context menu for text selections (select mode only)
+  useEffect(() => {
+    const onContextMenu = (e: MouseEvent) => {
+      const sel = window.getSelection()
+      if (!sel || sel.isCollapsed || sel.rangeCount === 0) return
+      const range = sel.getRangeAt(0)
+      const ancestor = range.commonAncestorContainer as Node
+      const pageEl = (ancestor.nodeType === Node.ELEMENT_NODE
+        ? (ancestor as HTMLElement)
+        : ancestor.parentElement
+      )?.closest('[data-page]') as HTMLElement | null
+      if (!pageEl) return
+      e.preventDefault()
+      const pageNum = parseInt(pageEl.dataset.page ?? '0')
+      if (pageNum === 0) return
+      const pageRect = pageEl.getBoundingClientRect()
+      const scale = computeScale(baseSize)
+      const domRects = Array.from(range.getClientRects()).filter((r) => r.width > 1 && r.height > 1)
+      if (domRects.length === 0) return
+      const rects = domRects.map((domR) => ({
+        x: (domR.left - pageRect.left) / scale,
+        y: baseSize.height - (domR.top - pageRect.top + domR.height) / scale,
+        w: domR.width / scale,
+        h: domR.height / scale
+      }))
+      setTextCtxMenu({ x: e.clientX, y: e.clientY, pageIndex: pageNum - 1, rects, text: sel.toString() })
+    }
+    window.addEventListener('contextmenu', onContextMenu)
+    return () => window.removeEventListener('contextmenu', onContextMenu)
+  }, [computeScale, baseSize])
 
   // Drawing tools: mousedown starts, mousemove updates, mouseup commits
   useEffect(() => {
@@ -759,6 +794,41 @@ export function PdfViewer() {
         <SignaturePad
           onApply={commitSignature}
           onCancel={() => setSignaturePending(null)}
+        />
+      )}
+
+      {textCtxMenu && (
+        <AnnotationContextMenu
+          x={textCtxMenu.x}
+          y={textCtxMenu.y}
+          onClose={() => setTextCtxMenu(null)}
+          items={[
+            {
+              label: 'Copy text',
+              action: () => navigator.clipboard.writeText(textCtxMenu.text).catch(() => {})
+            },
+            {
+              label: 'Highlight',
+              action: () => { addAnnotation(tabId, 'highlight', textCtxMenu.pageIndex, textCtxMenu.rects); window.getSelection()?.removeAllRanges() }
+            },
+            {
+              label: 'Underline',
+              action: () => { addAnnotation(tabId, 'underline', textCtxMenu.pageIndex, textCtxMenu.rects); window.getSelection()?.removeAllRanges() }
+            },
+            {
+              label: 'Strikethrough',
+              action: () => { addAnnotation(tabId, 'strikethrough', textCtxMenu.pageIndex, textCtxMenu.rects); window.getSelection()?.removeAllRanges() }
+            },
+            {
+              label: 'Add note…',
+              action: () => {
+                const r = textCtxMenu.rects[0]
+                if (!r) return
+                setPendingText({ pageIndex: textCtxMenu.pageIndex, pdfX: r.x, pdfY: r.y + r.h, screenX: textCtxMenu.x, screenY: textCtxMenu.y })
+                window.getSelection()?.removeAllRanges()
+              }
+            },
+          ]}
         />
       )}
 
