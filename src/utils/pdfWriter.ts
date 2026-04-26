@@ -1,4 +1,4 @@
-import { PDFDocument, PDFName, PDFArray, PDFNumber, PDFString, PDFObject } from 'pdf-lib'
+import { PDFDocument, PDFName, PDFArray, PDFNumber, PDFString, PDFObject, PDFTextField, PDFCheckBox, PDFDropdown } from 'pdf-lib'
 import type { Annotation, AnnotRect } from '@shared/types'
 
 function hexToRgb(hex: string): { r: number; g: number; b: number } {
@@ -45,9 +45,28 @@ function rectEntry(pdfDoc: PDFDocument, rect: AnnotRect): PDFObject {
 
 export async function saveAnnotations(
   originalData: Uint8Array,
-  annotations: Annotation[]
+  annotations: Annotation[],
+  formValues: Record<string, string | boolean> = {}
 ): Promise<Uint8Array> {
   const pdfDoc = await PDFDocument.load(originalData)
+
+  // Apply form field values
+  if (Object.keys(formValues).length > 0) {
+    try {
+      const form = pdfDoc.getForm()
+      for (const field of form.getFields()) {
+        const name = field.getName()
+        if (!(name in formValues)) continue
+        const value = formValues[name]
+        try {
+          if (field instanceof PDFTextField) field.setText(String(value))
+          else if (field instanceof PDFCheckBox) value ? field.check() : field.uncheck()
+          else if (field instanceof PDFDropdown) field.select(String(value))
+        } catch { /* skip unrecognized field */ }
+      }
+    } catch { /* no form in this PDF */ }
+  }
+
   const pages = pdfDoc.getPages()
 
   for (const annot of annotations) {

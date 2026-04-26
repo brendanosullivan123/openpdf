@@ -5,6 +5,7 @@ import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { useUIStore } from './stores/uiStore'
 import { useDocumentStore } from './stores/documentStore'
 import { useAnnotationStore } from './stores/annotationStore'
+import { useFormStore } from './stores/formStore'
 import { TabBar } from './components/Tabs/TabBar'
 import { Toolbar } from './components/Viewer/Toolbar'
 import { AnnotationToolbar } from './components/Viewer/AnnotationToolbar'
@@ -19,6 +20,7 @@ export default function App() {
   const { theme, toggleSidebar, selectedAnnotId, setSelectedAnnotId, searchVisible, setSearchVisible, setSearchMatches, setCurrentMatchIndex } = useUIStore()
   const { openFile, activeDoc, closeTab, activeTabId, activeTabData, markDirty, activeBytes } = useDocumentStore()
   const { undo, redo, getAnnotations, deleteAnnotation, setActiveTool } = useAnnotationStore()
+  const { getValues: getFormValues } = useFormStore()
 
   const openFromPath = async (filePath: string) => {
     const raw = await invoke<number[]>('read_file', { path: filePath })
@@ -63,7 +65,8 @@ export default function App() {
     const bytes = activeBytes()
     if (!bytes) return
 
-    const updatedBytes = await saveAnnotations(bytes, annotations)
+    const formValues = activeTabId ? getFormValues(activeTabId) : {}
+    const updatedBytes = await saveAnnotations(bytes, annotations, formValues)
 
     let savePath = saveAs ? null : tabData.filePath
     if (!savePath) {
@@ -78,14 +81,20 @@ export default function App() {
     markDirty(activeTabId, false)
   }
 
-  // Mark document dirty whenever annotations change for the active tab
+  // Mark document dirty whenever annotations or form values change for the active tab
   const prevAnnotCountRef = useRef(0)
+  const prevFormCountRef = useRef(0)
   useEffect(() => {
     if (!activeTabId) return
-    const count = getAnnotations(activeTabId).length
-    if (count !== prevAnnotCountRef.current) {
-      prevAnnotCountRef.current = count
-      if (count > 0) markDirty(activeTabId, true)
+    const annotCount = getAnnotations(activeTabId).length
+    const formCount = Object.keys(getFormValues(activeTabId)).length
+    if (annotCount !== prevAnnotCountRef.current) {
+      prevAnnotCountRef.current = annotCount
+      if (annotCount > 0) markDirty(activeTabId, true)
+    }
+    if (formCount !== prevFormCountRef.current) {
+      prevFormCountRef.current = formCount
+      if (formCount > 0) markDirty(activeTabId, true)
     }
   })
 

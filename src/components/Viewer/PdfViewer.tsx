@@ -6,6 +6,7 @@ import { useAnnotationStore } from '../../stores/annotationStore'
 import { useUIStore } from '../../stores/uiStore'
 import { AnnotationLayer } from './AnnotationLayer'
 import { SearchHighlightLayer } from './SearchHighlightLayer'
+import { FormLayer } from './FormLayer'
 import type { Annotation, InkStroke, SearchMatch } from '@shared/types'
 
 interface PdfTextItem {
@@ -615,6 +616,13 @@ export function PdfViewer() {
               pageHeightPt={baseSize.height}
               scale={scale}
               onAnnotEdit={handleAnnotEdit}
+            />
+            <FormLayer
+              tabId={tabId}
+              pageIndex={pageNum - 1}
+              pdfDoc={pdfDoc}
+              pageHeightPt={baseSize.height}
+              scale={scale}
             />
             {searchVisible && searchMatches.length > 0 && (
               <SearchHighlightLayer
