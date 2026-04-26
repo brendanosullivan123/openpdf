@@ -12,15 +12,17 @@ interface Props {
   onExportPng: () => void
   onExportText: () => void
   onPrint: () => void
+  onFullscreen: () => void
   onFlatten: () => void
   onWatermark: () => void
   onImagesToPdf: () => void
   onRemoveMetadata: () => void
   onSplitPages: () => void
   onResetForm: () => void
+  onRemovePassword: () => void
 }
 
-export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportText, onPrint, onFlatten, onWatermark, onImagesToPdf, onRemoveMetadata, onSplitPages, onResetForm }: Props) {
+export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportText, onPrint, onFullscreen, onFlatten, onWatermark, onImagesToPdf, onRemoveMetadata, onSplitPages, onResetForm, onRemovePassword }: Props) {
   const { activeTabId, activeMeta, activeDoc, setZoom } = useDocumentStore()
   const {
     searchVisible, searchQuery, setSearchVisible, setSearchQuery,
@@ -71,6 +73,7 @@ export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportText, on
       <button onClick={onOpen} className="toolbar-btn" title="Open (Ctrl+O)" aria-label="Open">📂</button>
       <button onClick={onSave} className="toolbar-btn" title="Save (Ctrl+S)" aria-label="Save" disabled={!activeTabId}>💾</button>
       <button onClick={onPrint} className="toolbar-btn" title="Print (Ctrl+P)" aria-label="Print" disabled={!activeTabId}>🖨</button>
+      <button onClick={onFullscreen} className="toolbar-btn" title="Fullscreen (Ctrl+L)" aria-label="Fullscreen">⛶</button>
       <ToolsMenu
         hasDoc={!!activeTabId}
         onMerge={onMerge}
@@ -82,6 +85,7 @@ export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportText, on
         onRemoveMetadata={onRemoveMetadata}
         onSplitPages={onSplitPages}
         onResetForm={onResetForm}
+        onRemovePassword={onRemovePassword}
       />
 
       <div className="w-px h-5 bg-gray-300 dark:bg-gray-600 mx-1" />
@@ -206,7 +210,7 @@ export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportText, on
   )
 }
 
-function ToolsMenu({ hasDoc, onMerge, onExportPng, onExportText, onFlatten, onWatermark, onImagesToPdf, onRemoveMetadata, onSplitPages, onResetForm }: {
+function ToolsMenu({ hasDoc, onMerge, onExportPng, onExportText, onFlatten, onWatermark, onImagesToPdf, onRemoveMetadata, onSplitPages, onResetForm, onRemovePassword }: {
   hasDoc: boolean
   onMerge: () => void
   onExportPng: () => void
@@ -217,6 +221,7 @@ function ToolsMenu({ hasDoc, onMerge, onExportPng, onExportText, onFlatten, onWa
   onRemoveMetadata: () => void
   onSplitPages: () => void
   onResetForm: () => void
+  onRemovePassword: () => void
 }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -267,6 +272,9 @@ function ToolsMenu({ hasDoc, onMerge, onExportPng, onExportText, onFlatten, onWa
           <div className="border-t border-gray-200 dark:border-gray-700 my-1" />
           <div className="px-3 py-1 text-[10px] text-gray-400 uppercase tracking-wide">Forms</div>
           {item('Reset form fields', onResetForm, !hasDoc)}
+          <div className="border-t border-gray-200 dark:border-gray-700 my-1" />
+          <div className="px-3 py-1 text-[10px] text-gray-400 uppercase tracking-wide">Security</div>
+          {item('Remove password (Save As…)', onRemovePassword, !hasDoc)}
         </div>
       )}
     </div>

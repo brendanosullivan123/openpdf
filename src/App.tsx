@@ -148,6 +148,14 @@ export default function App() {
 
   const handlePrint = () => invoke('print_window')
 
+  const handleFullscreen = () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(() => {})
+    } else {
+      document.exitFullscreen().catch(() => {})
+    }
+  }
+
   const handleWatermark = async () => {
     const bytes = activeBytes()
     if (!bytes) return
@@ -211,6 +219,21 @@ export default function App() {
 
   const handleResetForm = () => {
     if (activeTabId) clearFormTab(activeTabId)
+  }
+
+  const handleRemovePassword = async () => {
+    const bytes = activeBytes()
+    const tabData = activeTabData()
+    if (!bytes || !tabData) return
+    // rawBytes are already decrypted in memory; save them unencrypted
+    const { PDFDocument } = await import('pdf-lib')
+    const doc = await PDFDocument.load(bytes)
+    const saved = await doc.save()
+    const savePath = await save({
+      defaultPath: tabData.fileName.replace(/\.pdf$/i, '_unlocked.pdf'),
+      filters: [{ name: 'PDF Files', extensions: ['pdf'] }]
+    })
+    if (savePath) await invoke('write_file', { path: savePath, data: Array.from(saved) })
   }
 
   const handleFlattenSave = async () => {
@@ -293,6 +316,7 @@ export default function App() {
 
       if (mod && e.key === 'o') { e.preventDefault(); handleOpen() }
       if (mod && e.key === 'p') { e.preventDefault(); handlePrint() }
+      if (mod && e.key === 'l') { e.preventDefault(); handleFullscreen() }
       if (mod && e.key === 'w') { e.preventDefault(); if (activeTabId) closeTab(activeTabId) }
       if (mod && e.key === '\\') { e.preventDefault(); toggleSidebar() }
       if (mod && e.shiftKey && (e.key === 'S' || e.key === 's')) { e.preventDefault(); handleSave(true) }
@@ -369,7 +393,7 @@ export default function App() {
       className={`flex flex-col h-full bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 ${themeClass} ${theme === 'sepia' ? 'sepia-mode' : ''}`}
     >
       <TabBar onOpen={handleOpen} />
-      <Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} onWatermark={handleWatermark} onImagesToPdf={handleImagesToPdf} onRemoveMetadata={handleRemoveMetadata} onSplitPages={handleSplitPages} onResetForm={handleResetForm} />
+      <Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} onWatermark={handleWatermark} onImagesToPdf={handleImagesToPdf} onRemoveMetadata={handleRemoveMetadata} onSplitPages={handleSplitPages} onResetForm={handleResetForm} onRemovePassword={handleRemovePassword} onFullscreen={handleFullscreen} />
       {activeDoc() && <AnnotationToolbar />}
       <div className="flex flex-1 overflow-hidden">
         <Sidebar />
