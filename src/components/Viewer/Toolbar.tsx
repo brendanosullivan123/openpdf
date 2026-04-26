@@ -22,9 +22,11 @@ interface Props {
   onSplitPages: () => void
   onResetForm: () => void
   onRemovePassword: () => void
+  onExportAnnotations: () => void
+  onImportAnnotations: () => void
 }
 
-export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportAllPng, onExportText, onPrint, onFullscreen, onFlatten, onWatermark, onHeaderFooter, onImagesToPdf, onRemoveMetadata, onSplitPages, onResetForm, onRemovePassword }: Props) {
+export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportAllPng, onExportText, onPrint, onFullscreen, onFlatten, onWatermark, onHeaderFooter, onImagesToPdf, onRemoveMetadata, onSplitPages, onResetForm, onRemovePassword, onExportAnnotations, onImportAnnotations }: Props) {
   const { activeTabId, activeMeta, activeDoc, setZoom } = useDocumentStore()
   const {
     searchVisible, searchQuery, setSearchVisible, setSearchQuery,
@@ -86,6 +88,8 @@ export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportAllPng, 
         onFlatten={onFlatten}
         onWatermark={onWatermark}
         onHeaderFooter={onHeaderFooter}
+        onExportAnnotations={onExportAnnotations}
+        onImportAnnotations={onImportAnnotations}
         onImagesToPdf={onImagesToPdf}
         onRemoveMetadata={onRemoveMetadata}
         onSplitPages={onSplitPages}
@@ -234,7 +238,7 @@ export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportAllPng, 
   )
 }
 
-function ToolsMenu({ hasDoc, onMerge, onExportPng, onExportAllPng, onExportText, onFlatten, onWatermark, onHeaderFooter, onImagesToPdf, onRemoveMetadata, onSplitPages, onResetForm, onRemovePassword }: {
+function ToolsMenu({ hasDoc, onMerge, onExportPng, onExportAllPng, onExportText, onFlatten, onWatermark, onHeaderFooter, onExportAnnotations, onImportAnnotations, onImagesToPdf, onRemoveMetadata, onSplitPages, onResetForm, onRemovePassword }: {
   hasDoc: boolean
   onMerge: () => void
   onExportPng: () => void
@@ -243,6 +247,8 @@ function ToolsMenu({ hasDoc, onMerge, onExportPng, onExportAllPng, onExportText,
   onFlatten: () => void
   onWatermark: () => void
   onHeaderFooter: () => void
+  onExportAnnotations: () => void
+  onImportAnnotations: () => void
   onImagesToPdf: () => void
   onRemoveMetadata: () => void
   onSplitPages: () => void
@@ -291,6 +297,8 @@ function ToolsMenu({ hasDoc, onMerge, onExportPng, onExportAllPng, onExportText,
           {item('Export page as PNG', onExportPng, !hasDoc)}
           {item('Export all pages as PNG…', onExportAllPng, !hasDoc)}
           {item('Export text (.txt)', onExportText, !hasDoc)}
+          {item('Export annotations (.json)', onExportAnnotations, !hasDoc)}
+          {item('Import annotations (.json)…', onImportAnnotations, !hasDoc)}
           <div className="border-t border-gray-200 dark:border-gray-700 my-1" />
           <div className="px-3 py-1 text-[10px] text-gray-400 uppercase tracking-wide">Page content</div>
           {item('Add watermark…', onWatermark, !hasDoc)}

@@ -255,6 +255,45 @@ export default function App() {
     }
   }
 
+  const handleExportAnnotations = async () => {
+    if (!activeTabId) return
+    const annotations = getAnnotations(activeTabId)
+    if (annotations.length === 0) { window.alert('No annotations to export.'); return }
+    const tabData = activeTabData()
+    const json = JSON.stringify(annotations, null, 2)
+    const bytes = new TextEncoder().encode(json)
+    const savePath = await save({
+      defaultPath: tabData?.fileName.replace(/\.pdf$/i, '.annotations.json') ?? 'annotations.json',
+      filters: [{ name: 'JSON Files', extensions: ['json'] }]
+    })
+    if (savePath) await invoke('write_file', { path: savePath, data: Array.from(bytes) })
+  }
+
+  const handleImportAnnotations = async () => {
+    if (!activeTabId) return
+    const result = await open({ multiple: false, filters: [{ name: 'JSON Files', extensions: ['json'] }] })
+    if (!result || typeof result !== 'string') return
+    try {
+      const raw = await invoke<number[]>('read_file', { path: result })
+      const text = new TextDecoder().decode(new Uint8Array(raw))
+      const parsed = JSON.parse(text)
+      if (!Array.isArray(parsed)) throw new Error('Not an array')
+      const { addAnnotation, updateAnnotation } = useAnnotationStore.getState()
+      for (const a of parsed) {
+        const newAnnot = addAnnotation(activeTabId, a.type, a.pageIndex, a.rects)
+        updateAnnotation(activeTabId, newAnnot.id, {
+          color: a.color, opacity: a.opacity, contents: a.contents,
+          inkStrokes: a.inkStrokes, strokeWidth: a.strokeWidth,
+          lineStart: a.lineStart, lineEnd: a.lineEnd,
+          imageData: a.imageData, imageMimeType: a.imageMimeType, uri: a.uri
+        })
+      }
+      markDirty(activeTabId, true)
+    } catch (e) {
+      window.alert(`Failed to import annotations: ${e}`)
+    }
+  }
+
   const handleResetForm = () => {
     if (activeTabId) clearFormTab(activeTabId)
   }
@@ -456,7 +495,7 @@ export default function App() {
       className={`flex flex-col h-full bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 ${themeClass} ${theme === 'sepia' ? 'sepia-mode' : ''}`}
     >
       <TabBar onOpen={handleOpen} />
-      <Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportAllPng={handleExportAllPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} onWatermark={handleWatermark} onHeaderFooter={handleHeaderFooter} onImagesToPdf={handleImagesToPdf} onRemoveMetadata={handleRemoveMetadata} onSplitPages={handleSplitPages} onResetForm={handleResetForm} onRemovePassword={handleRemovePassword} onFullscreen={handleFullscreen} />
+      <Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportAllPng={handleExportAllPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} onWatermark={handleWatermark} onHeaderFooter={handleHeaderFooter} onImagesToPdf={handleImagesToPdf} onRemoveMetadata={handleRemoveMetadata} onSplitPages={handleSplitPages} onResetForm={handleResetForm} onRemovePassword={handleRemovePassword} onFullscreen={handleFullscreen} onExportAnnotations={handleExportAnnotations} onImportAnnotations={handleImportAnnotations} />
       {activeDoc() && <AnnotationToolbar />}
       <div className="flex flex-1 overflow-hidden">
         <Sidebar />
