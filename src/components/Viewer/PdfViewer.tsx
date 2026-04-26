@@ -3,8 +3,17 @@ import { TextLayer } from 'pdfjs-dist'
 import type { PDFPageProxy, PageViewport } from 'pdfjs-dist'
 import { useDocumentStore } from '../../stores/documentStore'
 import { useAnnotationStore } from '../../stores/annotationStore'
+import { useUIStore } from '../../stores/uiStore'
 import { AnnotationLayer } from './AnnotationLayer'
-import type { Annotation, InkStroke } from '@shared/types'
+import { SearchHighlightLayer } from './SearchHighlightLayer'
+import type { Annotation, InkStroke, SearchMatch } from '@shared/types'
+
+interface PdfTextItem {
+  str: string
+  transform: number[]
+  width: number
+  height: number
+}
 
 interface PageSize { width: number; height: number }
 
@@ -133,6 +142,7 @@ function DrawingPreview({
 export function PdfViewer() {
   const { activeDoc, activeTabId, activeMeta, setZoom, setCurrentPage } = useDocumentStore()
   const { activeTool, activeColor, activeOpacity, addAnnotation, updateAnnotation } = useAnnotationStore()
+  const { searchQuery, searchVisible, searchMatches, currentMatchIndex, setSearchMatches, setCurrentMatchIndex } = useUIStore()
   const pdfDoc = activeDoc()
   const meta = activeMeta()
   const tabId = activeTabId!
@@ -294,6 +304,79 @@ export function PdfViewer() {
     container.addEventListener('wheel', onWheel, { passive: false })
     return () => container.removeEventListener('wheel', onWheel)
   }, [tabId, activeMeta, setZoom])
+
+  // Text search: rebuild match list when query or doc changes
+  useEffect(() => {
+    if (!pdfDoc || !searchVisible || !searchQuery.trim()) {
+      setSearchMatches([])
+      setCurrentMatchIndex(0)
+      return
+    }
+    let cancelled = false
+    const t = setTimeout(async () => {
+      const query = searchQuery.toLowerCase()
+      const tasks = Array.from({ length: pdfDoc.numPages }, (_, i) => i + 1).map(async (pageNum) => {
+        const page = await pdfDoc.getPage(pageNum)
+        const textContent = await page.getTextContent()
+        page.cleanup()
+        const items = (textContent.items as PdfTextItem[]).filter((item) => typeof item.str === 'string')
+
+        // Build concatenated string with item position map
+        let fullText = ''
+        const itemStarts: number[] = []
+        for (const item of items) {
+          itemStarts.push(fullText.length)
+          fullText += item.str.toLowerCase()
+        }
+
+        const pageMatches: SearchMatch[] = []
+        let pos = 0
+        while (pos <= fullText.length - query.length) {
+          const idx = fullText.indexOf(query, pos)
+          if (idx === -1) break
+
+          const rects: SearchMatch['rects'] = []
+          for (let ii = 0; ii < items.length; ii++) {
+            const itemStart = itemStarts[ii]
+            const itemEnd = itemStart + items[ii].str.length
+            const overlapStart = Math.max(idx, itemStart)
+            const overlapEnd = Math.min(idx + query.length, itemEnd)
+            if (overlapStart >= overlapEnd) continue
+            const item = items[ii]
+            const itemLen = item.str.length || 1
+            const startRatio = (overlapStart - itemStart) / itemLen
+            const lenRatio = (overlapEnd - overlapStart) / itemLen
+            const tx = item.transform
+            rects.push({
+              x: tx[4] + startRatio * item.width,
+              y: tx[5],
+              w: lenRatio * item.width || 4,
+              h: Math.abs(tx[3]) || 12,
+            })
+          }
+          if (rects.length > 0) pageMatches.push({ pageIndex: pageNum - 1, rects })
+          pos = idx + 1
+        }
+        return pageMatches
+      })
+
+      const results = (await Promise.all(tasks)).flat()
+      if (!cancelled) {
+        setSearchMatches(results)
+        setCurrentMatchIndex(0)
+      }
+    }, 250)
+    return () => { cancelled = true; clearTimeout(t) }
+  }, [searchQuery, searchVisible, pdfDoc, setSearchMatches, setCurrentMatchIndex])
+
+  // Scroll to current match when it changes
+  useEffect(() => {
+    if (searchMatches.length === 0) return
+    const match = searchMatches[currentMatchIndex]
+    if (!match) return
+    const pageEl = document.querySelector(`[data-page="${match.pageIndex + 1}"]`)
+    pageEl?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }, [currentMatchIndex, searchMatches])
 
   // Text selection → highlight / underline / strikethrough
   useEffect(() => {
@@ -522,6 +605,16 @@ export function PdfViewer() {
               scale={scale}
               onAnnotEdit={handleAnnotEdit}
             />
+            {searchVisible && searchMatches.length > 0 && (
+              <SearchHighlightLayer
+                pageIndex={pageNum - 1}
+                matches={searchMatches}
+                currentMatchIndex={currentMatchIndex}
+                pageWidthPt={baseSize.width}
+                pageHeightPt={baseSize.height}
+                scale={scale}
+              />
+            )}
             {/* Live drawing preview — only on the page being drawn */}
             {drawState && drawState.pageIndex === pageNum - 1 && (
               <DrawingPreview

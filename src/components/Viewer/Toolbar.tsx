@@ -13,7 +13,10 @@ interface Props {
 
 export function Toolbar({ onOpen, onSave }: Props) {
   const { activeTabId, activeMeta, activeDoc, setZoom } = useDocumentStore()
-  const { searchVisible, searchQuery, setSearchVisible, setSearchQuery, theme, setTheme } = useUIStore()
+  const {
+    searchVisible, searchQuery, setSearchVisible, setSearchQuery,
+    theme, setTheme, searchMatches, currentMatchIndex, setCurrentMatchIndex
+  } = useUIStore()
   const searchRef = useRef<HTMLInputElement>(null)
   const [pageInput, setPageInput] = useState('')
   const meta = activeMeta()
@@ -136,18 +139,46 @@ export function Toolbar({ onOpen, onSave }: Props) {
       </button>
 
       {searchVisible && (
-        <input
-          ref={searchRef}
-          type="text"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') { setSearchVisible(false); setSearchQuery('') }
-          }}
-          placeholder="Find in document…"
-          className="text-sm px-2 py-0.5 border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700 w-44"
-          aria-label="Search query"
-        />
+        <>
+          <input
+            ref={searchRef}
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') { setSearchVisible(false); setSearchQuery('') }
+              if (e.key === 'Enter') {
+                if (searchMatches.length === 0) return
+                setCurrentMatchIndex((currentMatchIndex + 1) % searchMatches.length)
+              }
+            }}
+            placeholder="Find in document…"
+            className="text-sm px-2 py-0.5 border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700 w-44"
+            aria-label="Search query"
+          />
+          {searchMatches.length > 0 && (
+            <>
+              <span className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                {currentMatchIndex + 1} / {searchMatches.length}
+              </span>
+              <button
+                onClick={() => setCurrentMatchIndex((currentMatchIndex - 1 + searchMatches.length) % searchMatches.length)}
+                className="toolbar-btn text-xs"
+                title="Previous match"
+                aria-label="Previous match"
+              >▲</button>
+              <button
+                onClick={() => setCurrentMatchIndex((currentMatchIndex + 1) % searchMatches.length)}
+                className="toolbar-btn text-xs"
+                title="Next match"
+                aria-label="Next match"
+              >▼</button>
+            </>
+          )}
+          {searchQuery.trim() && searchMatches.length === 0 && (
+            <span className="text-xs text-gray-400 dark:text-gray-500 whitespace-nowrap">No results</span>
+          )}
+        </>
       )}
     </div>
   )
