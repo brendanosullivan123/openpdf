@@ -160,6 +160,7 @@ export default function App() {
         if (e.key === 'r' || e.key === 'R') setActiveTool('rect')
         if (e.key === 'l' || e.key === 'L') setActiveTool('line')
         if (e.key === 'a' || e.key === 'A') setActiveTool('arrow')
+        if (e.key === 'g' || e.key === 'G') setActiveTool('signature')
       }
     }
     window.addEventListener('keydown', handleKey)

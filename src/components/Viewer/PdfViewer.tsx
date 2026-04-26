@@ -7,6 +7,7 @@ import { useUIStore } from '../../stores/uiStore'
 import { AnnotationLayer } from './AnnotationLayer'
 import { SearchHighlightLayer } from './SearchHighlightLayer'
 import { FormLayer } from './FormLayer'
+import { SignaturePad } from './SignaturePad'
 import type { Annotation, InkStroke, SearchMatch } from '@shared/types'
 
 interface PdfTextItem {
@@ -159,6 +160,7 @@ export function PdfViewer() {
   const [pendingValue, setPendingValue] = useState('')
   const [editingAnnotId, setEditingAnnotId] = useState<string | null>(null)
   const [drawState, setDrawState] = useState<DrawState | null>(null)
+  const [signatePending, setSignaturePending] = useState<{ pageIndex: number; pdfX: number; pdfY: number } | null>(null)
 
   const activeStrokeWidth = 2
 
@@ -526,6 +528,26 @@ export function PdfViewer() {
     }
   }, [drawState, activeTool, tabId, computeScale, baseSize, addAnnotation, updateAnnotation])
 
+  // Click to place signature
+  useEffect(() => {
+    if (activeTool !== 'signature') return
+    const onClick = (e: MouseEvent) => {
+      if ((e.target as Element).closest('[data-annot-id]')) return
+      const target = e.target as Element
+      const pageEl = target.closest('[data-page]') as HTMLElement | null
+      if (!pageEl) return
+      const pageNum = parseInt(pageEl.dataset.page ?? '0')
+      if (pageNum === 0) return
+      const pageRect = pageEl.getBoundingClientRect()
+      const scale = computeScale(baseSize)
+      const pdfX = (e.clientX - pageRect.left) / scale
+      const pdfY = baseSize.height - (e.clientY - pageRect.top) / scale
+      setSignaturePending({ pageIndex: pageNum - 1, pdfX, pdfY })
+    }
+    window.addEventListener('click', onClick)
+    return () => window.removeEventListener('click', onClick)
+  }, [activeTool, computeScale, baseSize])
+
   // Click to place note or freetext
   useEffect(() => {
     if (activeTool !== 'note' && activeTool !== 'freetext') return
@@ -548,6 +570,33 @@ export function PdfViewer() {
     window.addEventListener('click', onClick)
     return () => window.removeEventListener('click', onClick)
   }, [activeTool, computeScale, baseSize])
+
+  const commitSignature = (strokes: number[][]) => {
+    if (!signatePending) return
+    const { pageIndex, pdfX, pdfY } = signatePending
+    // Canvas is 360x130 px; signature placed at 180x65 PDF pts to the right and below click
+    const SIG_W_PDF = 180
+    const SIG_H_PDF = 65
+    const PAD_W = 360
+    const PAD_H = 130
+    const inkStrokes = strokes.map((pts) => {
+      const pdfPts: number[] = []
+      for (let i = 0; i < pts.length; i += 2) {
+        pdfPts.push(pdfX + (pts[i] / PAD_W) * SIG_W_PDF)
+        pdfPts.push(pdfY - (pts[i + 1] / PAD_H) * SIG_H_PDF)  // flip Y
+      }
+      return { points: pdfPts }
+    })
+    const allX: number[] = [], allY: number[] = []
+    for (const s of inkStrokes) {
+      for (let i = 0; i < s.points.length; i += 2) { allX.push(s.points[i]); allY.push(s.points[i + 1]) }
+    }
+    const minX = Math.min(...allX), maxX = Math.max(...allX)
+    const minY = Math.min(...allY), maxY = Math.max(...allY)
+    const annot = addAnnotation(tabId, 'ink', pageIndex, [{ x: minX, y: minY, w: maxX - minX || 1, h: maxY - minY || 1 }])
+    updateAnnotation(tabId, annot.id, { inkStrokes, strokeWidth: 1.5, color: '#1d2d50', opacity: 1 })
+    setSignaturePending(null)
+  }
 
   const handleAnnotEdit = (annot: Annotation, screenX: number, screenY: number) => {
     setEditingAnnotId(annot.id)
@@ -650,6 +699,13 @@ export function PdfViewer() {
           </div>
         ))}
       </div>
+
+      {signatePending && (
+        <SignaturePad
+          onApply={commitSignature}
+          onCancel={() => setSignaturePending(null)}
+        />
+      )}
 
       {pendingText && (
         <textarea

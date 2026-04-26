@@ -27,7 +27,7 @@ export interface InkStroke {
 }
 
 export type AnnotationType = 'highlight' | 'underline' | 'strikethrough' | 'note' | 'freetext' | 'ink' | 'rect' | 'line' | 'arrow'
-export type ToolType = 'select' | AnnotationType
+export type ToolType = 'select' | AnnotationType | 'signature'
 
 export interface SearchMatch {
   pageIndex: number
