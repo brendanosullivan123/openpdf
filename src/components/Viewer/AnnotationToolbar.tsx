@@ -55,7 +55,7 @@ const TOOLS: { id: ToolType; emoji: string; title: string }[] = [
 const STROKE_WIDTHS = [1, 2, 3, 5]
 
 export function AnnotationToolbar() {
-  const { activeTool, activeColor, activeOpacity, setActiveTool, setActiveColor, setActiveOpacity, setStamp, getAnnotations, updateAnnotation } = useAnnotationStore()
+  const { activeTool, activeColor, activeOpacity, activeStrokeWidth, setActiveTool, setActiveColor, setActiveOpacity, setActiveStrokeWidth, setStamp, getAnnotations, updateAnnotation } = useAnnotationStore()
   const { activeTabId } = useDocumentStore()
   const { selectedAnnotId } = useUIStore()
   const inkActive = activeTool === 'ink' || activeTool === 'rect' || activeTool === 'line' || activeTool === 'arrow'
@@ -189,6 +189,26 @@ export function AnnotationToolbar() {
           />
         ))}
       </div>
+
+      {/* Stroke width — shown when a stroke-based tool is active */}
+      {inkActive && (
+        <>
+          <div className="w-px h-5 bg-amber-200 dark:bg-amber-700 mx-1 shrink-0" />
+          <div className="flex items-center gap-0.5 shrink-0">
+            <span className="text-xs text-amber-600 dark:text-amber-400 mr-0.5">Width:</span>
+            {STROKE_WIDTHS.map((w) => (
+              <button
+                key={w}
+                onClick={() => setActiveStrokeWidth(w)}
+                title={`${w}px`}
+                className={`w-6 h-6 flex items-center justify-center rounded text-xs font-bold ${activeStrokeWidth === w ? 'bg-blue-200 dark:bg-blue-700 ring-1 ring-blue-400' : 'hover:bg-gray-200 dark:hover:bg-gray-700'}`}
+              >
+                <span style={{ display: 'block', width: Math.min(20, w * 3 + 6), height: w, backgroundColor: 'currentColor', borderRadius: 1 }} />
+              </button>
+            ))}
+          </div>
+        </>
+      )}
 
       {/* Opacity slider */}
       <div className="flex items-center gap-1 ml-1 shrink-0">

@@ -9,6 +9,7 @@ interface AnnotationState {
   activeTool: ToolType
   activeColor: string
   activeOpacity: number
+  activeStrokeWidth: number       // for ink/rect/line/arrow
   stampImageData: string | null   // base64 PNG for the pending stamp
   stampLabel: string | null       // text shown on the stamp
 
@@ -19,6 +20,7 @@ interface AnnotationState {
   setActiveTool: (tool: ToolType) => void
   setActiveColor: (color: string) => void
   setActiveOpacity: (opacity: number) => void
+  setActiveStrokeWidth: (w: number) => void
   setStamp: (label: string | null, imageData: string | null) => void
 
   addAnnotation: (tabId: string, type: AnnotationType, pageIndex: number, rects: AnnotRect[], contents?: string) => Annotation
@@ -43,6 +45,7 @@ export const useAnnotationStore = create<AnnotationState>((set, get) => ({
   activeTool: 'select',
   activeColor: '#ffff00',
   activeOpacity: 0.5,
+  activeStrokeWidth: 2,
   stampImageData: null,
   stampLabel: null,
   undoStack: {},
@@ -51,6 +54,7 @@ export const useAnnotationStore = create<AnnotationState>((set, get) => ({
   setActiveTool: (activeTool) => set({ activeTool }),
   setActiveColor: (activeColor) => set({ activeColor }),
   setActiveOpacity: (activeOpacity) => set({ activeOpacity }),
+  setActiveStrokeWidth: (activeStrokeWidth) => set({ activeStrokeWidth }),
   setStamp: (label, imageData) => set({ stampLabel: label, stampImageData: imageData }),
 
   addAnnotation: (tabId, type, pageIndex, rects, contents) => {
@@ -63,6 +67,7 @@ export const useAnnotationStore = create<AnnotationState>((set, get) => ({
       rects,
       color: get().activeColor,
       opacity: get().activeOpacity,
+      strokeWidth: get().activeStrokeWidth,
       contents,
       createdAt: Date.now()
     }
