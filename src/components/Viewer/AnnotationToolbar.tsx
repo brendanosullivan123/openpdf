@@ -15,18 +15,20 @@ const STAMP_PRESETS = [
   { label: 'REJECTED',     color: '#cc0000' },
 ]
 
-function generateStampPng(text: string, color: string): string {
-  const W = 280, H = 80
+function generateStampPng(text: string, color: string, small = false): string {
+  const W = small ? 160 : 280
+  const H = small ? 48 : 80
   const canvas = document.createElement('canvas')
   canvas.width = W; canvas.height = H
   const ctx = canvas.getContext('2d')!
   ctx.clearRect(0, 0, W, H)
   ctx.strokeStyle = color
-  ctx.lineWidth = 4
-  ctx.strokeRect(6, 6, W - 12, H - 12)
+  ctx.lineWidth = small ? 2 : 4
+  ctx.strokeRect(4, 4, W - 8, H - 8)
   ctx.fillStyle = color
   ctx.globalAlpha = 0.85
-  ctx.font = `bold ${text.length > 9 ? 26 : 32}px Arial, sans-serif`
+  const fs = small ? Math.min(20, Math.max(11, 120 / Math.max(text.length, 1))) : (text.length > 9 ? 26 : 32)
+  ctx.font = `bold ${fs}px Arial, sans-serif`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillText(text, W / 2, H / 2)
@@ -57,6 +59,8 @@ export function AnnotationToolbar() {
   const { activeTabId } = useDocumentStore()
   const { selectedAnnotId } = useUIStore()
   const inkActive = activeTool === 'ink' || activeTool === 'rect' || activeTool === 'line' || activeTool === 'arrow'
+  const [initialsValue, setInitialsValue] = useState('')
+  const [customStampValue, setCustomStampValue] = useState('')
 
   // The currently selected annotation (if any) for live editing
   const selectedAnnot = selectedAnnotId && activeTabId
@@ -72,8 +76,8 @@ export function AnnotationToolbar() {
     return () => window.removeEventListener('mousedown', close)
   }, [stampOpen])
 
-  const pickStamp = (label: string, color: string) => {
-    const data = generateStampPng(label, color)
+  const pickStamp = (label: string, color: string, small = false) => {
+    const data = generateStampPng(label, color, small)
     setStamp(label, data)
     setActiveTool('stamp')
     setStampOpen(false)
@@ -98,7 +102,8 @@ export function AnnotationToolbar() {
                 {t.emoji}
               </button>
               {stampOpen && (
-                <div className="absolute top-full left-0 mt-1 z-50 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded shadow-lg py-1 min-w-[160px]">
+                <div className="absolute top-full left-0 mt-1 z-50 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded shadow-lg py-1 min-w-[200px]" onClick={(e) => e.stopPropagation()}>
+                  <div className="px-3 py-0.5 text-[10px] text-gray-400 uppercase tracking-wide">Standard</div>
                   {STAMP_PRESETS.map((s) => (
                     <button
                       key={s.label}
@@ -109,6 +114,45 @@ export function AnnotationToolbar() {
                       {s.label}
                     </button>
                   ))}
+                  <div className="border-t border-gray-200 dark:border-gray-700 mt-1 pt-1 px-3 pb-0.5 text-[10px] text-gray-400 uppercase tracking-wide">Date</div>
+                  <button
+                    onClick={() => pickStamp(new Date().toLocaleDateString(), '#0055cc', true)}
+                    className="w-full text-left px-3 py-1.5 text-xs hover:bg-gray-100 dark:hover:bg-gray-700 text-blue-700 dark:text-blue-300"
+                  >
+                    {new Date().toLocaleDateString()} (today)
+                  </button>
+                  <div className="border-t border-gray-200 dark:border-gray-700 mt-1 pt-1 px-3 pb-0.5 text-[10px] text-gray-400 uppercase tracking-wide">Initials</div>
+                  <div className="px-2 py-1 flex gap-1">
+                    <input
+                      type="text"
+                      placeholder="e.g. AB"
+                      maxLength={4}
+                      value={initialsValue}
+                      onChange={(e) => setInitialsValue(e.target.value.toUpperCase())}
+                      className="flex-1 text-xs px-2 py-1 border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700"
+                    />
+                    <button
+                      onClick={() => { if (initialsValue) { pickStamp(initialsValue, '#555555', true); setInitialsValue('') } }}
+                      disabled={!initialsValue}
+                      className="px-2 py-1 text-xs rounded bg-blue-600 text-white disabled:opacity-40"
+                    >Use</button>
+                  </div>
+                  <div className="border-t border-gray-200 dark:border-gray-700 mt-1 pt-1 px-3 pb-0.5 text-[10px] text-gray-400 uppercase tracking-wide">Custom</div>
+                  <div className="px-2 py-1 flex gap-1">
+                    <input
+                      type="text"
+                      placeholder="Custom text…"
+                      maxLength={20}
+                      value={customStampValue}
+                      onChange={(e) => setCustomStampValue(e.target.value)}
+                      className="flex-1 text-xs px-2 py-1 border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700"
+                    />
+                    <button
+                      onClick={() => { if (customStampValue) { pickStamp(customStampValue, '#333333'); setCustomStampValue('') } }}
+                      disabled={!customStampValue}
+                      className="px-2 py-1 text-xs rounded bg-blue-600 text-white disabled:opacity-40"
+                    >Use</button>
+                  </div>
                 </div>
               )}
             </div>
