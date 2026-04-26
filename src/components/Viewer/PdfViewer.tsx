@@ -683,6 +683,15 @@ export function PdfViewer() {
     return () => window.removeEventListener('click', onClick)
   }, [activeTool, computeScale, baseSize])
 
+  const commitTypedSignature = (base64: string) => {
+    if (!signatePending) return
+    const { pageIndex, pdfX, pdfY } = signatePending
+    const SIG_W_PDF = 180, SIG_H_PDF = 65
+    const annot = addAnnotation(tabId, 'image', pageIndex, [{ x: pdfX, y: pdfY - SIG_H_PDF, w: SIG_W_PDF, h: SIG_H_PDF }])
+    updateAnnotation(tabId, annot.id, { imageData: base64, imageMimeType: 'image/png', opacity: 1 })
+    setSignaturePending(null)
+  }
+
   const commitSignature = (strokes: number[][]) => {
     if (!signatePending) return
     const { pageIndex, pdfX, pdfY } = signatePending
@@ -815,6 +824,7 @@ export function PdfViewer() {
       {signatePending && (
         <SignaturePad
           onApply={commitSignature}
+          onApplyImage={commitTypedSignature}
           onCancel={() => setSignaturePending(null)}
         />
       )}

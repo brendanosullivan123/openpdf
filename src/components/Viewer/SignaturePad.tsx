@@ -4,27 +4,50 @@ const PAD_W = 360
 const PAD_H = 130
 
 interface Props {
-  onApply: (strokes: number[][]) => void  // each stroke is flat [x,y,x,y,...] in canvas px
+  onApply: (strokes: number[][]) => void
+  onApplyImage: (base64: string) => void
   onCancel: () => void
 }
 
-export function SignaturePad({ onApply, onCancel }: Props) {
+type Mode = 'draw' | 'type'
+
+const CURSIVE_FONTS = [
+  { label: 'Brush Script', css: "'Brush Script MT', 'Brush Script Std', cursive" },
+  { label: 'Palatino', css: "'Palatino Linotype', Palatino, serif" },
+  { label: 'Georgia', css: "Georgia, serif" },
+]
+
+function renderTypedSignature(text: string, fontCss: string): string {
+  const canvas = document.createElement('canvas')
+  canvas.width = PAD_W * 2
+  canvas.height = PAD_H * 2
+  const ctx = canvas.getContext('2d')!
+  ctx.clearRect(0, 0, canvas.width, canvas.height)
+  ctx.scale(2, 2)
+  ctx.fillStyle = '#1d2d50'
+  const fontSize = Math.min(56, Math.max(24, 320 / Math.max(text.length, 1)))
+  ctx.font = `italic ${fontSize}px ${fontCss}`
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(text, PAD_W / 2, PAD_H / 2)
+  return canvas.toDataURL('image/png').split(',')[1]
+}
+
+export function SignaturePad({ onApply, onApplyImage, onCancel }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const [mode, setMode] = useState<Mode>('draw')
   const [drawing, setDrawing] = useState(false)
   const [hasStrokes, setHasStrokes] = useState(false)
   const strokesRef = useRef<number[][]>([])
   const currentStrokeRef = useRef<number[]>([])
+  const [typedText, setTypedText] = useState('')
+  const [fontIdx, setFontIdx] = useState(0)
 
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
     const ctx = canvas.getContext('2d')!
     ctx.clearRect(0, 0, PAD_W, PAD_H)
-    ctx.strokeStyle = '#1d2d50'
-    ctx.lineWidth = 2
-    ctx.lineCap = 'round'
-    ctx.lineJoin = 'round'
-    // Draw baseline
     ctx.beginPath()
     ctx.strokeStyle = '#d1d5db'
     ctx.lineWidth = 1
@@ -33,14 +56,13 @@ export function SignaturePad({ onApply, onCancel }: Props) {
     ctx.stroke()
     ctx.strokeStyle = '#1d2d50'
     ctx.lineWidth = 2
-  }, [])
+  }, [mode])
 
   const redraw = useCallback(() => {
     const canvas = canvasRef.current
     if (!canvas) return
     const ctx = canvas.getContext('2d')!
     ctx.clearRect(0, 0, PAD_W, PAD_H)
-    // Baseline
     ctx.beginPath()
     ctx.strokeStyle = '#d1d5db'
     ctx.lineWidth = 1
@@ -114,9 +136,17 @@ export function SignaturePad({ onApply, onCancel }: Props) {
   }
 
   const handleApply = () => {
-    if (strokesRef.current.length === 0) return
-    onApply(strokesRef.current)
+    if (mode === 'draw') {
+      if (strokesRef.current.length === 0) return
+      onApply(strokesRef.current)
+    } else {
+      if (!typedText.trim()) return
+      const base64 = renderTypedSignature(typedText, CURSIVE_FONTS[fontIdx].css)
+      onApplyImage(base64)
+    }
   }
+
+  const canApply = mode === 'draw' ? hasStrokes : typedText.trim().length > 0
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={onCancel}>
@@ -126,38 +156,87 @@ export function SignaturePad({ onApply, onCancel }: Props) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-200">Draw your signature</h3>
+          <div className="flex gap-2">
+            <button
+              onClick={() => setMode('draw')}
+              className={`text-sm px-3 py-1 rounded-t border-b-2 ${mode === 'draw' ? 'border-blue-500 text-blue-600 font-medium' : 'border-transparent text-gray-500'}`}
+            >
+              Draw
+            </button>
+            <button
+              onClick={() => setMode('type')}
+              className={`text-sm px-3 py-1 rounded-t border-b-2 ${mode === 'type' ? 'border-blue-500 text-blue-600 font-medium' : 'border-transparent text-gray-500'}`}
+            >
+              Type
+            </button>
+          </div>
           <button onClick={onCancel} className="text-gray-400 hover:text-gray-600 text-lg leading-none">×</button>
         </div>
 
-        <canvas
-          ref={canvasRef}
-          width={PAD_W}
-          height={PAD_H}
-          className="border border-gray-200 dark:border-gray-600 rounded bg-white cursor-crosshair block"
-          style={{ touchAction: 'none' }}
-          onMouseDown={onMouseDown}
-          onMouseMove={onMouseMove}
-          onMouseUp={onMouseUp}
-          onMouseLeave={onMouseUp}
-        />
-
-        <p className="text-xs text-gray-400 text-center">Draw your signature above using your mouse</p>
+        {mode === 'draw' ? (
+          <>
+            <canvas
+              ref={canvasRef}
+              width={PAD_W}
+              height={PAD_H}
+              className="border border-gray-200 dark:border-gray-600 rounded bg-white cursor-crosshair block"
+              style={{ touchAction: 'none' }}
+              onMouseDown={onMouseDown}
+              onMouseMove={onMouseMove}
+              onMouseUp={onMouseUp}
+              onMouseLeave={onMouseUp}
+            />
+            <p className="text-xs text-gray-400 text-center">Draw your signature above using your mouse</p>
+          </>
+        ) : (
+          <div className="flex flex-col gap-2">
+            <input
+              autoFocus
+              type="text"
+              placeholder="Type your name…"
+              value={typedText}
+              onChange={(e) => setTypedText(e.target.value)}
+              className="text-sm px-3 py-2 border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700"
+            />
+            <div className="flex gap-1">
+              {CURSIVE_FONTS.map((f, i) => (
+                <button
+                  key={f.label}
+                  onClick={() => setFontIdx(i)}
+                  className={`text-sm px-2 py-1 rounded border ${fontIdx === i ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/40' : 'border-gray-300 dark:border-gray-600'}`}
+                  style={{ fontFamily: f.css, fontStyle: 'italic' }}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+            {typedText && (
+              <div
+                className="border border-gray-200 dark:border-gray-600 rounded p-2 bg-white text-center"
+                style={{ fontFamily: CURSIVE_FONTS[fontIdx].css, fontStyle: 'italic', fontSize: 36, color: '#1d2d50', height: 70, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+              >
+                {typedText}
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="flex gap-2 justify-end">
-          <button
-            onClick={handleClear}
-            className="px-3 py-1.5 text-sm rounded border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700"
-            disabled={!hasStrokes}
-          >
-            Clear
-          </button>
+          {mode === 'draw' && (
+            <button
+              onClick={handleClear}
+              className="px-3 py-1.5 text-sm rounded border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700"
+              disabled={!hasStrokes}
+            >
+              Clear
+            </button>
+          )}
           <button onClick={onCancel} className="px-3 py-1.5 text-sm rounded border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700">
             Cancel
           </button>
           <button
             onClick={handleApply}
-            disabled={!hasStrokes}
+            disabled={!canApply}
             className="px-3 py-1.5 text-sm rounded bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-40"
           >
             Apply

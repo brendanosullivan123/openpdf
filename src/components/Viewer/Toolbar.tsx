@@ -17,9 +17,10 @@ interface Props {
   onImagesToPdf: () => void
   onRemoveMetadata: () => void
   onSplitPages: () => void
+  onResetForm: () => void
 }
 
-export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportText, onPrint, onFlatten, onWatermark, onImagesToPdf, onRemoveMetadata, onSplitPages }: Props) {
+export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportText, onPrint, onFlatten, onWatermark, onImagesToPdf, onRemoveMetadata, onSplitPages, onResetForm }: Props) {
   const { activeTabId, activeMeta, activeDoc, setZoom } = useDocumentStore()
   const {
     searchVisible, searchQuery, setSearchVisible, setSearchQuery,
@@ -80,6 +81,7 @@ export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportText, on
         onImagesToPdf={onImagesToPdf}
         onRemoveMetadata={onRemoveMetadata}
         onSplitPages={onSplitPages}
+        onResetForm={onResetForm}
       />
 
       <div className="w-px h-5 bg-gray-300 dark:bg-gray-600 mx-1" />
@@ -204,7 +206,7 @@ export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportText, on
   )
 }
 
-function ToolsMenu({ hasDoc, onMerge, onExportPng, onExportText, onFlatten, onWatermark, onImagesToPdf, onRemoveMetadata, onSplitPages }: {
+function ToolsMenu({ hasDoc, onMerge, onExportPng, onExportText, onFlatten, onWatermark, onImagesToPdf, onRemoveMetadata, onSplitPages, onResetForm }: {
   hasDoc: boolean
   onMerge: () => void
   onExportPng: () => void
@@ -214,6 +216,7 @@ function ToolsMenu({ hasDoc, onMerge, onExportPng, onExportText, onFlatten, onWa
   onImagesToPdf: () => void
   onRemoveMetadata: () => void
   onSplitPages: () => void
+  onResetForm: () => void
 }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -261,6 +264,9 @@ function ToolsMenu({ hasDoc, onMerge, onExportPng, onExportText, onFlatten, onWa
           {item('Add watermark…', onWatermark, !hasDoc)}
           {item('Flatten & Save As…', onFlatten, !hasDoc)}
           {item('Remove metadata', onRemoveMetadata, !hasDoc)}
+          <div className="border-t border-gray-200 dark:border-gray-700 my-1" />
+          <div className="px-3 py-1 text-[10px] text-gray-400 uppercase tracking-wide">Forms</div>
+          {item('Reset form fields', onResetForm, !hasDoc)}
         </div>
       )}
     </div>
