@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { useDocumentStore } from '../../stores/documentStore'
 import { useUIStore } from '../../stores/uiStore'
+import type { Theme } from '@shared/types'
 
 const ZOOM_PRESETS = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0]
 
@@ -12,7 +13,7 @@ interface Props {
 
 export function Toolbar({ onOpen, onSave }: Props) {
   const { activeTabId, activeMeta, activeDoc, setZoom } = useDocumentStore()
-  const { searchVisible, searchQuery, setSearchVisible, setSearchQuery } = useUIStore()
+  const { searchVisible, searchQuery, setSearchVisible, setSearchQuery, theme, setTheme } = useUIStore()
   const searchRef = useRef<HTMLInputElement>(null)
   const [pageInput, setPageInput] = useState('')
   const meta = activeMeta()
@@ -105,6 +106,21 @@ export function Toolbar({ onOpen, onSave }: Props) {
       </select>
 
       <button onClick={() => adjustZoom(0.25)} className="toolbar-btn" title="Zoom In" aria-label="Zoom in" disabled={!activeTabId}>+</button>
+
+      <div className="w-px h-5 bg-gray-300 dark:bg-gray-600 mx-1" />
+
+      {/* Theme selector */}
+      <select
+        value={theme}
+        onChange={(e) => setTheme(e.target.value as Theme)}
+        className="text-xs px-1 py-0.5 border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700 ml-auto"
+        title="Color theme"
+        aria-label="Theme"
+      >
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+        <option value="sepia">Sepia</option>
+      </select>
 
       <div className="w-px h-5 bg-gray-300 dark:bg-gray-600 mx-1" />
 

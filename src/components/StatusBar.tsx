@@ -4,8 +4,7 @@ import { useUIStore } from '../stores/uiStore'
 
 export function StatusBar() {
   const { activeTabId, activeMeta, activeDoc, activeTabData } = useDocumentStore()
-  const { getAnnotations } = useAnnotationStore()
-  const { activeTool } = useAnnotationStore()
+  const { getAnnotations, activeTool } = useAnnotationStore()
   const meta = activeMeta()
   const doc = activeDoc()
   const tabData = activeTabData()

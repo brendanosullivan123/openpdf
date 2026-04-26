@@ -73,6 +73,32 @@ function StrikeoutRects({ rects, color, opacity, pageHeightPt, scale }: {
 
 // ── Ink ───────────────────────────────────────────────────────────────────────
 
+// Catmull-Rom spline → cubic Bezier path for smooth ink rendering
+function inkPointsToPath(pts: number[], pageHeightPt: number, scale: number): string {
+  if (pts.length < 4) return ''
+  const screenPts: { x: number; y: number }[] = []
+  for (let i = 0; i < pts.length; i += 2) {
+    screenPts.push(pdfToSvg(pts[i], pts[i + 1], pageHeightPt, scale))
+  }
+  if (screenPts.length === 2) {
+    return `M ${screenPts[0].x} ${screenPts[0].y} L ${screenPts[1].x} ${screenPts[1].y}`
+  }
+  let d = `M ${screenPts[0].x} ${screenPts[0].y}`
+  for (let i = 0; i < screenPts.length - 1; i++) {
+    const p0 = screenPts[Math.max(0, i - 1)]
+    const p1 = screenPts[i]
+    const p2 = screenPts[i + 1]
+    const p3 = screenPts[Math.min(screenPts.length - 1, i + 2)]
+    // Catmull-Rom to Bezier control points (tension = 0.5)
+    const cp1x = p1.x + (p2.x - p0.x) / 6
+    const cp1y = p1.y + (p2.y - p0.y) / 6
+    const cp2x = p2.x - (p3.x - p1.x) / 6
+    const cp2y = p2.y - (p3.y - p1.y) / 6
+    d += ` C ${cp1x} ${cp1y} ${cp2x} ${cp2y} ${p2.x} ${p2.y}`
+  }
+  return d
+}
+
 function InkAnnotation({ annot, pageHeightPt, scale }: {
   annot: Annotation; pageHeightPt: number; scale: number
 }) {
@@ -80,13 +106,8 @@ function InkAnnotation({ annot, pageHeightPt, scale }: {
   const sw = annot.strokeWidth ?? 2
   return <>
     {strokes.map((stroke, si) => {
-      const pts = stroke.points
-      if (pts.length < 4) return null
-      let d = ''
-      for (let i = 0; i < pts.length; i += 2) {
-        const { x, y } = pdfToSvg(pts[i], pts[i + 1], pageHeightPt, scale)
-        d += i === 0 ? `M ${x} ${y}` : ` L ${x} ${y}`
-      }
+      const d = inkPointsToPath(stroke.points, pageHeightPt, scale)
+      if (!d) return null
       return <path key={si} d={d} fill="none"
         stroke={annot.color} strokeOpacity={annot.opacity}
         strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" />

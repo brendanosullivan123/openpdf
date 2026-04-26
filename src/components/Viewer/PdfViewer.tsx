@@ -51,10 +51,23 @@ function DrawingPreview({
       const allStrokes = [...draw.completedStrokes.map((s) => s.points), draw.currentStroke]
       return allStrokes.map((pts, si) => {
         if (pts.length < 4) return null
-        let d = ''
-        for (let i = 0; i < pts.length; i += 2) {
-          const { x, y } = toS(pts[i], pts[i + 1])
-          d += i === 0 ? `M ${x} ${y}` : ` L ${x} ${y}`
+        // Build screen-space points then Catmull-Rom spline
+        const sp: { x: number; y: number }[] = []
+        for (let i = 0; i < pts.length; i += 2) sp.push(toS(pts[i], pts[i + 1]))
+        let d = `M ${sp[0].x} ${sp[0].y}`
+        if (sp.length > 2) {
+          for (let i = 0; i < sp.length - 1; i++) {
+            const p0 = sp[Math.max(0, i - 1)]
+            const p1 = sp[i], p2 = sp[i + 1]
+            const p3 = sp[Math.min(sp.length - 1, i + 2)]
+            const cp1x = p1.x + (p2.x - p0.x) / 6
+            const cp1y = p1.y + (p2.y - p0.y) / 6
+            const cp2x = p2.x - (p3.x - p1.x) / 6
+            const cp2y = p2.y - (p3.y - p1.y) / 6
+            d += ` C ${cp1x} ${cp1y} ${cp2x} ${cp2y} ${p2.x} ${p2.y}`
+          }
+        } else {
+          d += ` L ${sp[1].x} ${sp[1].y}`
         }
         return (
           <path key={si} d={d} fill="none"
