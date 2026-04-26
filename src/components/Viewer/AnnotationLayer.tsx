@@ -281,7 +281,7 @@ export function AnnotationLayer({ tabId, pageIndex, pageWidthPt, pageHeightPt, s
 
   const renderAnnotation = (annot: Annotation) => {
     const isSelected = selectedAnnotId === annot.id
-    const isMovable = annot.type === 'note' || annot.type === 'freetext'
+    const isMovable = annot.type === 'note' || annot.type === 'freetext' || annot.type === 'image'
 
     const handleMouseDown = (e: React.MouseEvent) => {
       if (!isMovable || e.button !== 0) return
@@ -350,7 +350,22 @@ export function AnnotationLayer({ tabId, pageIndex, pageWidthPt, pageHeightPt, s
         if (!r || !annot.imageData) return null
         const { x, y, w, h } = pdfRectToSvg(r, pageHeightPt, scale)
         const href = `data:${annot.imageMimeType ?? 'image/png'};base64,${annot.imageData}`
-        el = <image href={href} x={x} y={y} width={w} height={h} preserveAspectRatio="none" />
+        el = (
+          <>
+            <image href={href} x={x} y={y} width={w} height={h} preserveAspectRatio="none" />
+            {isSelected && (
+              <rect
+                x={x + w - 8} y={y + h - 8} width={8} height={8}
+                fill="#3b82f6" rx={2}
+                style={{ cursor: 'se-resize', pointerEvents: 'all' }}
+                onMouseDown={(e) => {
+                  e.preventDefault(); e.stopPropagation()
+                  setDrag({ annotId: annot.id, kind: 'resize', startX: e.clientX, startY: e.clientY, origRects: annot.rects.map((r2) => ({ ...r2 })) })
+                }}
+              />
+            )}
+          </>
+        )
         break
       }
       case 'line':

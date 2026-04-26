@@ -11,7 +11,6 @@ Switched from Electron (Stack A) because Electron's browser process does not ini
 - Build phase by phase per SPEC.md section 10. Do not jump ahead.
 - All PDF write paths must round-trip: open → modify → save → reopen → verify no data loss.
 - No network calls, no telemetry, no analytics in any code path.
-- The user is non-technical. Explain every change in plain English before writing code.
 - When something is ambiguous, ask one specific question rather than guessing.
 
 ## Shell environment
@@ -21,10 +20,16 @@ Switched from Electron (Stack A) because Electron's browser process does not ini
 
 ## Project structure
 - `src/` — React + TypeScript frontend
-  - `src/App.tsx` — root component; file open, drag-drop, keyboard shortcuts
-  - `src/stores/` — Zustand stores (documentStore, uiStore)
+  - `src/App.tsx` — root component; file open, drag-drop, keyboard shortcuts, save/export handlers
+  - `src/stores/` — Zustand stores:
+    - `documentStore.ts` — tabs, PDFDocumentProxy, rawBytes (Uint8Array), zoom, currentPage
+    - `uiStore.ts` — sidebar, search (query, matches, currentMatchIndex), selectedAnnotId, theme
+    - `annotationStore.ts` — per-tab annotations, undo/redo stacks, active tool/color/opacity
+    - `formStore.ts` — per-tab AcroForm field values (fieldName → string|boolean)
   - `src/components/` — UI components (Viewer, Sidebar, Tabs, StatusBar)
   - `src/shared/types.ts` — shared TypeScript interfaces
+  - `src/utils/pdfWriter.ts` — save annotations + form values to PDF via pdf-lib
+  - `src/utils/pdfPageOps.ts` — page manipulation via pdf-lib (delete, rotate, reorder, insert, merge, extract)
 - `src-tauri/` — Rust/Tauri backend
   - `src-tauri/src/lib.rs` — Tauri commands: read_file, write_file, get_recent_files, add_recent_file, print_window
   - `src-tauri/tauri.conf.json` — Tauri app config (window size, bundle, dev URL)
@@ -44,27 +49,65 @@ Switched from Electron (Stack A) because Electron's browser process does not ini
 - `npm run build` — production build
 
 ## Current phase
-Phase 2 — Annotations. Phase 1 (Viewer MVP) is complete and confirmed by user.
+Phase 4 complete. Phases 1–4 fully implemented.
+
+## rawBytes architecture (critical for save correctness)
+`documentStore` stores `rawBytes: Uint8Array` per tab alongside the pdfjs `PDFDocumentProxy`.
+- `openFile()` stores the initial bytes; returns the new tabId
+- `reloadFromBytes()` destroys old pdfDoc, loads new one, updates rawBytes — used after page ops
+- `handleSave` in App.tsx uses `activeBytes()` (not re-reading from disk), so page ops + annotations all make it into the saved PDF
+- Merge result is opened as a new tab via `openFile(null, 'merged.pdf', mergedBytes)`
 
 ## Annotation system architecture
-- `src/stores/annotationStore.ts` — per-tab annotation storage, undo/redo stacks, selected tool/color/opacity
-- `src/stores/uiStore.ts` — selectedAnnotId for cross-component highlight sync
-- `src/components/Viewer/AnnotationLayer.tsx` — SVG overlay per page; renders all annotation types; drag-to-move for note/freetext; resize handle for freetext
-- `src/components/Viewer/PdfViewer.tsx` — DrawingPreview SVG for live ink/shape preview; text-selection → markup; click-to-place note/freetext; mousedown/move/up for ink/rect/line/arrow
-- `src/components/Viewer/AnnotationToolbar.tsx` — tool picker, color swatches, opacity slider
-- `src/components/Sidebar/NotesSidebar.tsx` — notes panel: lists note+freetext by page, click to scroll & select
-- `src/utils/pdfWriter.ts` — bakes all annotation types into PDF via pdf-lib; supports highlight, underline, strikethrough, note, freetext, ink, rect, line, arrow
+- `src/stores/annotationStore.ts` — per-tab annotation storage; `removePageAnnotations` (for delete), `remapPageIndices` (for reorder)
+- `src/components/Viewer/AnnotationLayer.tsx` — SVG overlay per page; drag-to-move for note/freetext/image; resize handles for freetext and image
+- `src/components/Viewer/PdfViewer.tsx` — DrawingPreview for live ink/shape/redact preview; all tool click handlers; FormLayer + SearchHighlightLayer + SignaturePad integrated
+- `src/components/Viewer/FormLayer.tsx` — renders HTML form controls (input, checkbox, select) at PDF widget positions
+- `src/components/Viewer/SearchHighlightLayer.tsx` — SVG search result highlights (yellow/orange)
+- `src/components/Viewer/SignaturePad.tsx` — canvas modal for drawing signature
+- `src/components/Sidebar/ThumbnailSidebar.tsx` — lazy thumbnails; right-click context menu (rotate, extract, insert blank, delete); drag-to-reorder with blue drop indicator
 
-## Annotation types implemented
-- highlight, underline, strikethrough (text markup via selection)
-- note: click to place, floating textarea for text, solid sticky-note icon, listed in Notes sidebar
-- freetext: click to place, peach (#f2d5c0) background, drag to move, resize handle at bottom-right, double-click to edit
-- ink: freehand draw with live SVG preview, stored as InkStroke[]
-- rect: draw rectangle outline
-- line: draw straight line
-- arrow: draw line with open arrowhead
+## All annotation types
+- **highlight, underline, strikethrough** — text markup via mouse selection
+- **note** — click to place, solid polygon icon, listed in Notes sidebar, drag to move
+- **freetext** — click to place, peach background, drag/resize/double-click to edit
+- **ink** — freehand draw with Catmull-Rom spline smoothing, stored as InkStroke[]
+- **rect** — draw rectangle outline
+- **line** — draw straight line
+- **arrow** — line with OpenArrow PDF line-ending
+- **redact** — solid black rectangle (visual only; underlying PDF content not removed)
+- **image** — place PNG/JPEG on page; drag to move, resize handle at bottom-right; embedded as page content (not PDF annotation) on save
+- **signature** — drawn via SignaturePad modal → stored as ink annotation with navy color
+
+## Form filling
+AcroForm widgets detected via `page.getAnnotations()` → FormLayer renders inputs at exact PDF positions.
+Values stored in formStore per tab. On save, pdf-lib iterates form fields and applies values via `field.setText()`, `field.check()`, `field.select()`.
+
+## Page manipulation (pdfPageOps.ts)
+All ops apply to rawBytes immediately and call `reloadFromBytes()`:
+- `deletePage(bytes, pageIndex)` + `removePageAnnotations(tabId, pageIndex)`
+- `rotatePage(bytes, pageIndex, delta)` — cumulative rotation
+- `reorderPages(bytes, newOrder)` + `remapPageIndices(tabId, newOrder)` — newOrder[newIdx] = oldIdx
+- `insertBlankPage(bytes, afterIndex, w, h)` — uses current page dimensions
+- `mergePdfs(bytesList)` — concatenate PDFs, opens as new tab
+
+## Search architecture
+- `uiStore`: searchQuery, searchVisible, searchMatches (SearchMatch[]), currentMatchIndex
+- PdfViewer: 250ms debounce, parallel `page.getTextContent()` across all pages, char-level overlap mapping
+- SearchHighlightLayer: SVG rects at z-index 15, yellow for others, orange for current
+- Toolbar: shows "N / M" count + ▲▼ prev/next buttons; Enter in input = next match
+
+## Export features
+- PNG: render current page to canvas at 2x scale → toDataURL → write_file
+- Text: concatenate getTextContent() items across all pages → write as UTF-8 .txt
+- Extract page: reorderPages([pageIndex]) → save dialog → write_file
 
 ## Keyboard shortcuts
-- Esc: select mode | H: highlight | U: underline | S: strikethrough | N: note | T: text box | D: draw | R: rect | L: line | A: arrow
+- Esc: select | H: highlight | U: underline | S: strikethrough | N: note | T: text box
+- D: draw | R: rect | L: line | A: arrow | G: signature | X: redact | I: insert image
 - Ctrl+Z: undo | Ctrl+Shift+Z: redo | Delete/Backspace: delete selected annotation
-- Ctrl+S: save annotations to PDF | Ctrl+Shift+S: save as new file
+- Ctrl+O: open | Ctrl+W: close tab | Ctrl+\: toggle sidebar
+- Ctrl+F: toggle search | Ctrl+S: save | Ctrl+Shift+S: save as
+
+## Password-protected PDFs
+`openFromPath` catches PasswordException → shows `PasswordDialog` modal → retries `openFile(filePath, fileName, data, password)` using stored bytes (no disk re-read).
