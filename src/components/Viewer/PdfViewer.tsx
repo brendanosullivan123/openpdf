@@ -860,6 +860,16 @@ export function PdfViewer() {
                 window.getSelection()?.removeAllRanges()
               }
             },
+            {
+              label: 'Add link…',
+              action: () => {
+                const url = window.prompt('URL:')
+                if (!url) return
+                const annot = addAnnotation(tabId, 'link', textCtxMenu.pageIndex, textCtxMenu.rects)
+                updateAnnotation(tabId, annot.id, { uri: url, color: '#2563eb', opacity: 1 })
+                window.getSelection()?.removeAllRanges()
+              }
+            },
           ]}
         />
       )}

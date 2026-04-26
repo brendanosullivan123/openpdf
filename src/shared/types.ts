@@ -26,7 +26,7 @@ export interface InkStroke {
   points: number[]  // flat array: [x0,y0, x1,y1, ...]
 }
 
-export type AnnotationType = 'highlight' | 'underline' | 'strikethrough' | 'note' | 'freetext' | 'ink' | 'rect' | 'line' | 'arrow' | 'redact' | 'image'
+export type AnnotationType = 'highlight' | 'underline' | 'strikethrough' | 'note' | 'freetext' | 'ink' | 'rect' | 'line' | 'arrow' | 'redact' | 'image' | 'link'
 export type ToolType = 'select' | AnnotationType | 'signature' | 'stamp'
 
 export interface SearchMatch {
@@ -50,5 +50,7 @@ export interface Annotation {
   // For image annotations
   imageData?: string  // base64-encoded PNG or JPEG
   imageMimeType?: 'image/png' | 'image/jpeg'
+  // For link annotations
+  uri?: string
   createdAt: number
 }

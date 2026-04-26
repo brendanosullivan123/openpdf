@@ -23,6 +23,7 @@ function subtype(type: Annotation['type']): string {
     case 'arrow': return 'Line'  // PDF 'Line' with LE arrow end
     case 'redact': return 'Square'
     case 'image': return ''  // handled separately via page.drawImage
+    case 'link': return 'Link'
   }
 }
 
@@ -95,6 +96,21 @@ export async function saveAnnotations(
     const sw = annot.strokeWidth ?? 2
 
     switch (annot.type) {
+      // ── Link (URI action) ─────────────────────────────────────────────────
+      case 'link': {
+        if (!annot.uri) break
+        for (const rect of annot.rects) {
+          pushAnnot(pdfDoc, page, [
+            ['Type', PDFName.of('Annot')],
+            ['Subtype', PDFName.of('Link')],
+            ['Rect', rectEntry(pdfDoc, rect)],
+            ['F', PDFNumber.of(4)],
+            ['A', pdfDoc.context.obj({ Type: PDFName.of('Action'), S: PDFName.of('URI'), URI: PDFString.of(annot.uri) })]
+          ])
+        }
+        break
+      }
+
       // ── Markup: highlight, underline, strikethrough ──────────────────────
       case 'highlight':
       case 'underline':

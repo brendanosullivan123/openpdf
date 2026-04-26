@@ -368,6 +368,21 @@ export function AnnotationLayer({ tabId, pageIndex, pageWidthPt, pageHeightPt, s
         )
         break
       }
+      case 'link': {
+        el = <>
+          {annot.rects.map((r, i) => {
+            const { x, y, w, h } = pdfRectToSvg(r, pageHeightPt, scale)
+            return (
+              <g key={i}>
+                <rect x={x} y={y} width={w} height={h} fill="#2563eb" fillOpacity={0.08} stroke="#2563eb" strokeWidth={0.5} />
+                <line x1={x} y1={y + h} x2={x + w} y2={y + h} stroke="#2563eb" strokeWidth={1} />
+              </g>
+            )
+          })}
+          {isSelected && annot.uri && <title>{annot.uri}</title>}
+        </>
+        break
+      }
       case 'line':
         el = <LineAnnotation annot={annot} pageHeightPt={pageHeightPt} scale={scale} />
         break
@@ -421,6 +436,12 @@ export function AnnotationLayer({ tabId, pageIndex, pageWidthPt, pageHeightPt, s
           items={[
             ...(ctxAnnot.type === 'note' || ctxAnnot.type === 'freetext'
               ? [{ label: 'Edit text…', action: () => onAnnotEdit?.(ctxAnnot, contextMenu.x, contextMenu.y) }]
+              : []),
+            ...(ctxAnnot.type === 'link'
+              ? [{ label: 'Edit URL…', action: () => {
+                  const url = window.prompt('URL:', ctxAnnot.uri ?? '')
+                  if (url !== null) updateAnnotation(tabId, ctxAnnot.id, { uri: url })
+                }}]
               : []),
             { label: 'Delete', danger: true, action: () => {
               deleteAnnotation(tabId, contextMenu.annotId)
