@@ -51,6 +51,43 @@ export default function App() {
     for (const p of paths) await openFromPath(p)
   }
 
+  const handleExportPng = async () => {
+    if (!activeTabId) return
+    const pdfDoc = activeDoc()
+    const meta = useDocumentStore.getState().docs[activeTabId]
+    if (!pdfDoc || !meta) return
+    const pageNum = meta.currentPage
+    const page = await pdfDoc.getPage(pageNum)
+    const viewport = page.getViewport({ scale: 2 })
+    const canvas = document.createElement('canvas')
+    canvas.width = viewport.width
+    canvas.height = viewport.height
+    await page.render({ canvasContext: canvas.getContext('2d')!, viewport }).promise
+    page.cleanup()
+    const dataUrl = canvas.toDataURL('image/png')
+    const base64 = dataUrl.split(',')[1]
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
+    const savePath = await save({ defaultPath: `page-${pageNum}.png`, filters: [{ name: 'PNG Images', extensions: ['png'] }] })
+    if (savePath) await invoke('write_file', { path: savePath, data: Array.from(bytes) })
+  }
+
+  const handleExportText = async () => {
+    if (!activeTabId) return
+    const pdfDoc = activeDoc()
+    if (!pdfDoc) return
+    let text = ''
+    for (let p = 1; p <= pdfDoc.numPages; p++) {
+      const page = await pdfDoc.getPage(p)
+      const content = await page.getTextContent()
+      const items = (content.items as Array<{ str?: string }>).filter((i) => i.str != null)
+      text += items.map((i) => i.str).join(' ').trim() + '\n\n'
+      page.cleanup()
+    }
+    const bytes = new TextEncoder().encode(text)
+    const savePath = await save({ defaultPath: 'document.txt', filters: [{ name: 'Text Files', extensions: ['txt'] }] })
+    if (savePath) await invoke('write_file', { path: savePath, data: Array.from(bytes) })
+  }
+
   const handleMerge = async () => {
     const result = await open({ multiple: true, filters: [{ name: 'PDF Files', extensions: ['pdf'] }] })
     if (!result) return
@@ -185,7 +222,7 @@ export default function App() {
       className={`flex flex-col h-full bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 ${themeClass} ${theme === 'sepia' ? 'sepia-mode' : ''}`}
     >
       <TabBar onOpen={handleOpen} />
-      <Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} />
+      <Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportText={handleExportText} />
       {activeDoc() && <AnnotationToolbar />}
       <div className="flex flex-1 overflow-hidden">
         <Sidebar />
