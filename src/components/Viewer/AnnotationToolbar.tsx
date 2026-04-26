@@ -1,5 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { useAnnotationStore } from '../../stores/annotationStore'
+import { useDocumentStore } from '../../stores/documentStore'
+import { useUIStore } from '../../stores/uiStore'
 import type { ToolType } from '@shared/types'
 
 const COLORS = ['#ffff00', '#90ee90', '#ff9900', '#ff6b6b', '#74b9ff', '#a29bfe', '#000000']
@@ -51,8 +53,15 @@ const TOOLS: { id: ToolType; emoji: string; title: string }[] = [
 const STROKE_WIDTHS = [1, 2, 3, 5]
 
 export function AnnotationToolbar() {
-  const { activeTool, activeColor, activeOpacity, setActiveTool, setActiveColor, setActiveOpacity, setStamp } = useAnnotationStore()
+  const { activeTool, activeColor, activeOpacity, setActiveTool, setActiveColor, setActiveOpacity, setStamp, getAnnotations, updateAnnotation } = useAnnotationStore()
+  const { activeTabId } = useDocumentStore()
+  const { selectedAnnotId } = useUIStore()
   const inkActive = activeTool === 'ink' || activeTool === 'rect' || activeTool === 'line' || activeTool === 'arrow'
+
+  // The currently selected annotation (if any) for live editing
+  const selectedAnnot = selectedAnnotId && activeTabId
+    ? getAnnotations(activeTabId).find(a => a.id === selectedAnnotId) ?? null
+    : null
   const [stampOpen, setStampOpen] = useState(false)
   const stampRef = useRef<HTMLDivElement>(null)
 
@@ -149,6 +158,45 @@ export function AnnotationToolbar() {
         />
         <span className="text-xs text-gray-500 w-7">{Math.round(activeOpacity * 100)}%</span>
       </div>
+
+      {/* Selected annotation editor */}
+      {selectedAnnot && activeTabId && (
+        <>
+          <div className="w-px h-5 bg-amber-200 dark:bg-amber-700 mx-1 shrink-0" />
+          <span className="text-xs text-blue-600 dark:text-blue-400 font-medium shrink-0">Selected:</span>
+          <div className="flex items-center gap-0.5 shrink-0">
+            {COLORS.map((c) => (
+              <button
+                key={c}
+                onClick={() => updateAnnotation(activeTabId, selectedAnnot.id, { color: c })}
+                title={c}
+                style={{ backgroundColor: c }}
+                className={`w-5 h-5 rounded-full border-2 shrink-0 ${
+                  selectedAnnot.color === c ? 'border-gray-600 dark:border-gray-300 scale-110' : 'border-transparent'
+                }`}
+              />
+            ))}
+            {/* Custom color picker */}
+            <input
+              type="color"
+              value={selectedAnnot.color}
+              onChange={(e) => updateAnnotation(activeTabId, selectedAnnot.id, { color: e.target.value })}
+              className="w-5 h-5 rounded cursor-pointer border border-gray-300"
+              title="Custom color"
+            />
+          </div>
+          <div className="flex items-center gap-1 ml-1 shrink-0">
+            <input
+              type="range" min={10} max={100} step={10}
+              value={Math.round(selectedAnnot.opacity * 100)}
+              onChange={(e) => updateAnnotation(activeTabId, selectedAnnot.id, { opacity: parseInt(e.target.value) / 100 })}
+              className="w-16 h-1 accent-blue-500"
+              title={`Opacity: ${Math.round(selectedAnnot.opacity * 100)}%`}
+            />
+            <span className="text-xs text-gray-500 w-7">{Math.round(selectedAnnot.opacity * 100)}%</span>
+          </div>
+        </>
+      )}
     </div>
   )
 }
