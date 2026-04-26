@@ -12,4 +12,35 @@ export interface DocumentTab {
 }
 
 export type Theme = 'light' | 'dark' | 'sepia'
-export type SidebarTab = 'thumbnails' | 'bookmarks'
+export type SidebarTab = 'thumbnails' | 'bookmarks' | 'notes'
+
+export interface AnnotRect {
+  x: number  // PDF points from left edge
+  y: number  // PDF points from bottom edge (PDF coordinate system)
+  w: number
+  h: number
+}
+
+// Ink stroke: array of PDF-coordinate points [x,y, x,y, ...]
+export interface InkStroke {
+  points: number[]  // flat array: [x0,y0, x1,y1, ...]
+}
+
+export type AnnotationType = 'highlight' | 'underline' | 'strikethrough' | 'note' | 'freetext' | 'ink' | 'rect' | 'line' | 'arrow'
+export type ToolType = 'select' | AnnotationType
+
+export interface Annotation {
+  id: string
+  type: AnnotationType
+  pageIndex: number      // 0-based
+  rects: AnnotRect[]     // bounding rect(s); for ink this is the bounding box
+  color: string          // hex e.g. '#ffff00'
+  opacity: number        // 0..1
+  strokeWidth?: number   // for ink/shape strokes
+  contents?: string
+  inkStrokes?: InkStroke[]  // for ink annotations
+  // For line/arrow: start/end points in PDF coords
+  lineStart?: { x: number; y: number }
+  lineEnd?: { x: number; y: number }
+  createdAt: number
+}

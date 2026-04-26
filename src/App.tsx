@@ -1,19 +1,23 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { invoke } from '@tauri-apps/api/core'
-import { open } from '@tauri-apps/plugin-dialog'
+import { open, save } from '@tauri-apps/plugin-dialog'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { useUIStore } from './stores/uiStore'
 import { useDocumentStore } from './stores/documentStore'
+import { useAnnotationStore } from './stores/annotationStore'
 import { TabBar } from './components/Tabs/TabBar'
 import { Toolbar } from './components/Viewer/Toolbar'
+import { AnnotationToolbar } from './components/Viewer/AnnotationToolbar'
 import { Sidebar } from './components/Sidebar/Sidebar'
 import { PdfViewer } from './components/Viewer/PdfViewer'
 import { StatusBar } from './components/StatusBar'
 import { WelcomeScreen } from './components/WelcomeScreen'
+import { saveAnnotations } from './utils/pdfWriter'
 
 export default function App() {
-  const { theme, toggleSidebar } = useUIStore()
-  const { openFile, activeDoc, closeTab, activeTabId } = useDocumentStore()
+  const { theme, toggleSidebar, selectedAnnotId, setSelectedAnnotId } = useUIStore()
+  const { openFile, activeDoc, closeTab, activeTabId, activeTabData, markDirty } = useDocumentStore()
+  const { undo, redo, getAnnotations, deleteAnnotation, setActiveTool } = useAnnotationStore()
 
   const openFromPath = async (filePath: string) => {
     const raw = await invoke<number[]>('read_file', { path: filePath })
@@ -33,6 +37,42 @@ export default function App() {
     for (const p of paths) await openFromPath(p)
   }
 
+  const handleSave = async (saveAs = false) => {
+    if (!activeTabId) return
+    const tabData = activeTabData()
+    if (!tabData) return
+
+    const annotations = getAnnotations(activeTabId)
+    if (annotations.length === 0 && !saveAs) return
+
+    const raw = await invoke<number[]>('read_file', { path: tabData.filePath! })
+    const originalData = new Uint8Array(raw)
+    const updatedBytes = await saveAnnotations(originalData, annotations)
+
+    let savePath = saveAs ? null : tabData.filePath
+    if (!savePath) {
+      savePath = await save({
+        defaultPath: tabData.fileName,
+        filters: [{ name: 'PDF Files', extensions: ['pdf'] }]
+      })
+      if (!savePath) return
+    }
+
+    await invoke('write_file', { path: savePath, data: Array.from(updatedBytes) })
+    markDirty(activeTabId, false)
+  }
+
+  // Mark document dirty whenever annotations change for the active tab
+  const prevAnnotCountRef = useRef(0)
+  useEffect(() => {
+    if (!activeTabId) return
+    const count = getAnnotations(activeTabId).length
+    if (count !== prevAnnotCountRef.current) {
+      prevAnnotCountRef.current = count
+      if (count > 0) markDirty(activeTabId, true)
+    }
+  })
+
   // Native file drag-and-drop via Tauri events
   useEffect(() => {
     const appWindow = getCurrentWebviewWindow()
@@ -45,33 +85,52 @@ export default function App() {
           }
         }
       })
-      .then((fn) => {
-        unlisten = fn
-      })
-    return () => {
-      unlisten?.()
-    }
+      .then((fn) => { unlisten = fn })
+    return () => { unlisten?.() }
   }, [])
 
-  // Keyboard shortcuts: Ctrl+O (open), Ctrl+W (close tab), Ctrl+\ (toggle sidebar)
+  // Keyboard shortcuts
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'o') {
+      const mod = e.ctrlKey || e.metaKey
+      const tag = (e.target as HTMLElement).tagName
+
+      // Don't intercept when typing in an input/textarea
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return
+
+      if (mod && e.key === 'o') { e.preventDefault(); handleOpen() }
+      if (mod && e.key === 'w') { e.preventDefault(); if (activeTabId) closeTab(activeTabId) }
+      if (mod && e.key === '\\') { e.preventDefault(); toggleSidebar() }
+      if (mod && e.shiftKey && (e.key === 'S' || e.key === 's')) { e.preventDefault(); handleSave(true) }
+      else if (mod && e.key === 's') { e.preventDefault(); handleSave(false) }
+      if (mod && e.shiftKey && (e.key === 'Z' || e.key === 'z')) { e.preventDefault(); if (activeTabId) redo(activeTabId) }
+      else if (mod && e.key === 'z') { e.preventDefault(); if (activeTabId) undo(activeTabId) }
+
+      // Delete selected annotation
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedAnnotId && activeTabId) {
         e.preventDefault()
-        handleOpen()
+        deleteAnnotation(activeTabId, selectedAnnotId)
+        setSelectedAnnotId(null)
       }
-      if ((e.ctrlKey || e.metaKey) && e.key === 'w') {
-        e.preventDefault()
-        if (activeTabId) closeTab(activeTabId)
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key === '\\') {
-        e.preventDefault()
-        toggleSidebar()
+
+      // Annotation tool shortcuts (only when a doc is open)
+      if (!activeTabId) return
+      if (!mod) {
+        if (e.key === 'Escape') { setActiveTool('select'); setSelectedAnnotId(null) }
+        if (e.key === 'h' || e.key === 'H') setActiveTool('highlight')
+        if (e.key === 'u' || e.key === 'U') setActiveTool('underline')
+        if (e.key === 's' || e.key === 'S') setActiveTool('strikethrough')
+        if (e.key === 'n' || e.key === 'N') setActiveTool('note')
+        if (e.key === 't' || e.key === 'T') setActiveTool('freetext')
+        if (e.key === 'd' || e.key === 'D') setActiveTool('ink')
+        if (e.key === 'r' || e.key === 'R') setActiveTool('rect')
+        if (e.key === 'l' || e.key === 'L') setActiveTool('line')
+        if (e.key === 'a' || e.key === 'A') setActiveTool('arrow')
       }
     }
     window.addEventListener('keydown', handleKey)
     return () => window.removeEventListener('keydown', handleKey)
-  }, [activeTabId])
+  }, [activeTabId, selectedAnnotId])
 
   const themeClass = theme === 'dark' ? 'dark' : ''
 
@@ -80,7 +139,8 @@ export default function App() {
       className={`flex flex-col h-full bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 ${themeClass} ${theme === 'sepia' ? 'sepia-mode' : ''}`}
     >
       <TabBar onOpen={handleOpen} />
-      <Toolbar onOpen={handleOpen} />
+      <Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} />
+      {activeDoc() && <AnnotationToolbar />}
       <div className="flex flex-1 overflow-hidden">
         <Sidebar />
         <main className="flex-1 overflow-hidden">

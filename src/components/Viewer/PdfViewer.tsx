@@ -2,14 +2,124 @@ import { useEffect, useRef, useCallback, useState } from 'react'
 import { TextLayer } from 'pdfjs-dist'
 import type { PDFPageProxy, PageViewport } from 'pdfjs-dist'
 import { useDocumentStore } from '../../stores/documentStore'
+import { useAnnotationStore } from '../../stores/annotationStore'
+import { AnnotationLayer } from './AnnotationLayer'
+import type { Annotation, InkStroke } from '@shared/types'
 
-interface PageSize {
-  width: number
-  height: number
+interface PageSize { width: number; height: number }
+
+interface PendingText {
+  pageIndex: number; pdfX: number; pdfY: number; screenX: number; screenY: number
+}
+
+interface DrawState {
+  pageIndex: number
+  pageRect: DOMRect
+  // ink
+  currentStroke: number[]   // flat [x0,y0,x1,y1,...] in PDF coords
+  completedStrokes: InkStroke[]
+  // shapes: start point in PDF coords
+  startPdfX: number
+  startPdfY: number
+  // live endpoint in PDF coords
+  endPdfX: number
+  endPdfY: number
+}
+
+// Convert a CSS point on page to PDF coordinates
+function cssToPdf(cssX: number, cssY: number, pageH: number, scale: number) {
+  return { x: cssX / scale, y: pageH - cssY / scale }
+}
+
+// ── Live preview SVG during drawing ──────────────────────────────────────────
+function DrawingPreview({
+  draw, tool, color, opacity, strokeWidth, pageWidthPt, pageHeightPt, scale
+}: {
+  draw: DrawState; tool: string; color: string; opacity: number; strokeWidth: number
+  pageWidthPt: number; pageHeightPt: number; scale: number
+}) {
+  const svgW = pageWidthPt * scale
+  const svgH = pageHeightPt * scale
+  // Convert PDF point to SVG/screen coords
+  const toS = (pdfX: number, pdfY: number) => ({
+    x: pdfX * scale,
+    y: (pageHeightPt - pdfY) * scale
+  })
+
+  const renderShape = () => {
+    if (tool === 'ink') {
+      const allStrokes = [...draw.completedStrokes.map((s) => s.points), draw.currentStroke]
+      return allStrokes.map((pts, si) => {
+        if (pts.length < 4) return null
+        let d = ''
+        for (let i = 0; i < pts.length; i += 2) {
+          const { x, y } = toS(pts[i], pts[i + 1])
+          d += i === 0 ? `M ${x} ${y}` : ` L ${x} ${y}`
+        }
+        return (
+          <path key={si} d={d} fill="none"
+            stroke={color} strokeOpacity={opacity}
+            strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
+        )
+      })
+    }
+
+    const s = toS(draw.startPdfX, draw.startPdfY)
+    const e = toS(draw.endPdfX, draw.endPdfY)
+
+    if (tool === 'rect') {
+      const x = Math.min(s.x, e.x)
+      const y = Math.min(s.y, e.y)
+      const w = Math.abs(e.x - s.x)
+      const h = Math.abs(e.y - s.y)
+      return (
+        <rect x={x} y={y} width={w} height={h}
+          fill="none" stroke={color} strokeOpacity={opacity} strokeWidth={strokeWidth} />
+      )
+    }
+    if (tool === 'line') {
+      return (
+        <line x1={s.x} y1={s.y} x2={e.x} y2={e.y}
+          stroke={color} strokeOpacity={opacity} strokeWidth={strokeWidth}
+          strokeLinecap="round" />
+      )
+    }
+    if (tool === 'arrow') {
+      const dx = e.x - s.x
+      const dy = e.y - s.y
+      const angle = Math.atan2(dy, dx)
+      const len = 12
+      const spread = 0.4
+      const ax1 = e.x - len * Math.cos(angle - spread)
+      const ay1 = e.y - len * Math.sin(angle - spread)
+      const ax2 = e.x - len * Math.cos(angle + spread)
+      const ay2 = e.y - len * Math.sin(angle + spread)
+      return (
+        <>
+          <line x1={s.x} y1={s.y} x2={e.x} y2={e.y}
+            stroke={color} strokeOpacity={opacity} strokeWidth={strokeWidth} strokeLinecap="round" />
+          <polyline points={`${ax1},${ay1} ${e.x},${e.y} ${ax2},${ay2}`}
+            fill="none" stroke={color} strokeOpacity={opacity}
+            strokeWidth={strokeWidth} strokeLinejoin="round" />
+        </>
+      )
+    }
+    return null
+  }
+
+  return (
+    <svg style={{
+      position: 'absolute', top: 0, left: 0,
+      width: svgW, height: svgH, pointerEvents: 'none', zIndex: 20, overflow: 'visible'
+    }} viewBox={`0 0 ${svgW} ${svgH}`}>
+      {renderShape()}
+    </svg>
+  )
 }
 
 export function PdfViewer() {
   const { activeDoc, activeTabId, activeMeta, setZoom, setCurrentPage } = useDocumentStore()
+  const { activeTool, activeColor, activeOpacity, addAnnotation, updateAnnotation } = useAnnotationStore()
   const pdfDoc = activeDoc()
   const meta = activeMeta()
   const tabId = activeTabId!
@@ -20,13 +130,20 @@ export function PdfViewer() {
   const renderingRef = useRef<Set<number>>(new Set())
   const [numPages, setNumPages] = useState(0)
   const [baseSize, setBaseSize] = useState<PageSize>({ width: 612, height: 792 })
+  const [pendingText, setPendingText] = useState<PendingText | null>(null)
+  const [pendingValue, setPendingValue] = useState('')
+  const [editingAnnotId, setEditingAnnotId] = useState<string | null>(null)
+  const [drawState, setDrawState] = useState<DrawState | null>(null)
 
-  // Compute actual pixel scale: handle fit-width (-1) and fit-page (-2) special values
+  const activeStrokeWidth = 2
+
+  const isDrawingTool = (t: string) => ['ink', 'rect', 'line', 'arrow'].includes(t)
+
   const computeScale = useCallback(
     (size: PageSize): number => {
       const container = containerRef.current
       if (!container) return 1.0
-      const availW = container.clientWidth - 48 // padding
+      const availW = container.clientWidth - 48
       const availH = container.clientHeight - 48
       if (zoom === -1) return availW / size.width
       if (zoom === -2) return Math.min(availW / size.width, availH / size.height)
@@ -35,13 +152,11 @@ export function PdfViewer() {
     [zoom]
   )
 
-  // Initialise when a new doc loads
   useEffect(() => {
     if (!pdfDoc) return
     setNumPages(pdfDoc.numPages)
     renderingRef.current.clear()
     pageRefs.current = new Array(pdfDoc.numPages).fill(null)
-
     pdfDoc.getPage(1).then((page) => {
       const vp = page.getViewport({ scale: 1 })
       setBaseSize({ width: vp.width, height: vp.height })
@@ -52,24 +167,22 @@ export function PdfViewer() {
   const renderPage = useCallback(
     async (pageNum: number) => {
       if (!pdfDoc || renderingRef.current.has(pageNum)) return
-      const container = pageRefs.current[pageNum - 1]
-      if (!container) return
+      const pageEl = pageRefs.current[pageNum - 1]
+      if (!pageEl) return
+      const wrap = pageEl.querySelector('.page-canvas-wrap') as HTMLDivElement | null
+      if (!wrap) return
 
       renderingRef.current.add(pageNum)
-
       const page: PDFPageProxy = await pdfDoc.getPage(pageNum)
-      // Use at least 2× render resolution to stay sharp under Windows DPI scaling/emulation
       const renderDpr = Math.max(window.devicePixelRatio, 2)
       const scale = computeScale(baseSize) * renderDpr
       const viewport: PageViewport = page.getViewport({ scale })
 
-      // Canvas
-      let canvas = container.querySelector('canvas') as HTMLCanvasElement | null
+      let canvas = wrap.querySelector('canvas') as HTMLCanvasElement | null
       if (!canvas) {
         canvas = document.createElement('canvas')
         canvas.style.display = 'block'
-        container.innerHTML = ''
-        container.appendChild(canvas)
+        wrap.appendChild(canvas)
       }
       canvas.width = viewport.width
       canvas.height = viewport.height
@@ -77,23 +190,18 @@ export function PdfViewer() {
       canvas.style.height = `${viewport.height / renderDpr}px`
 
       const ctx = canvas.getContext('2d')!
-      const renderTask = page.render({ canvasContext: ctx, viewport })
-      await renderTask.promise
+      await page.render({ canvasContext: ctx, viewport }).promise
 
-      // Text layer for selection
-      let textDiv = container.querySelector('.pdf-text-layer') as HTMLDivElement | null
+      let textDiv = wrap.querySelector('.pdf-text-layer') as HTMLDivElement | null
       if (!textDiv) {
         textDiv = document.createElement('div')
         textDiv.className = 'pdf-text-layer'
-        textDiv.style.width = canvas.style.width
-        textDiv.style.height = canvas.style.height
-        container.style.position = 'relative'
-        container.appendChild(textDiv)
+        wrap.appendChild(textDiv)
       } else {
         textDiv.innerHTML = ''
-        textDiv.style.width = canvas.style.width
-        textDiv.style.height = canvas.style.height
       }
+      textDiv.style.width = canvas.style.width
+      textDiv.style.height = canvas.style.height
 
       const textVp = page.getViewport({ scale: computeScale(baseSize) })
       const textLayer = new TextLayer({
@@ -102,17 +210,14 @@ export function PdfViewer() {
         viewport: textVp
       })
       await textLayer.render()
-
       page.cleanup()
       renderingRef.current.delete(pageNum)
     },
     [pdfDoc, computeScale, baseSize]
   )
 
-  // Intersection observer: render pages as they scroll into view
   useEffect(() => {
     if (!pdfDoc || numPages === 0) return
-
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
@@ -124,27 +229,24 @@ export function PdfViewer() {
       },
       { root: containerRef.current, rootMargin: '300px 0px', threshold: 0 }
     )
-
-    const els = pageRefs.current.filter(Boolean) as HTMLDivElement[]
-    els.forEach((el) => observer.observe(el))
+    pageRefs.current.filter(Boolean).forEach((el) => observer.observe(el!))
     return () => observer.disconnect()
   }, [pdfDoc, numPages, renderPage])
 
-  // Re-render on zoom change: clear existing renders so they get redrawn
   useEffect(() => {
     if (numPages === 0) return
     renderingRef.current.clear()
     pageRefs.current.forEach((el) => {
       if (!el) return
-      el.querySelector('canvas')?.remove()
-      const tl = el.querySelector('.pdf-text-layer')
+      const wrap = el.querySelector('.page-canvas-wrap')
+      if (!wrap) return
+      wrap.querySelector('canvas')?.remove()
+      const tl = wrap.querySelector('.pdf-text-layer')
       if (tl) tl.innerHTML = ''
     })
-    // Trigger re-render for pages currently in view via a scroll event
     containerRef.current?.dispatchEvent(new Event('scroll'))
   }, [zoom, numPages])
 
-  // Track current page from scroll position
   useEffect(() => {
     const container = containerRef.current
     if (!container) return
@@ -165,7 +267,6 @@ export function PdfViewer() {
     return () => container.removeEventListener('scroll', onScroll)
   }, [tabId, setCurrentPage])
 
-  // Ctrl+scroll to zoom
   useEffect(() => {
     const container = containerRef.current
     if (!container) return
@@ -173,13 +274,206 @@ export function PdfViewer() {
       if (!e.ctrlKey) return
       e.preventDefault()
       const cur = activeMeta()?.zoom ?? 1.0
-      if (cur < 0) return // skip when fit mode is active
+      if (cur < 0) return
       const delta = e.deltaY > 0 ? -0.1 : 0.1
       setZoom(tabId, parseFloat(Math.min(5, Math.max(0.1, cur + delta)).toFixed(2)))
     }
     container.addEventListener('wheel', onWheel, { passive: false })
     return () => container.removeEventListener('wheel', onWheel)
   }, [tabId, activeMeta, setZoom])
+
+  // Text selection → highlight / underline / strikethrough
+  useEffect(() => {
+    const markupTools = ['highlight', 'underline', 'strikethrough']
+    if (!markupTools.includes(activeTool)) return
+
+    const onMouseUp = () => {
+      const sel = window.getSelection()
+      if (!sel || sel.isCollapsed || sel.rangeCount === 0) return
+      const range = sel.getRangeAt(0)
+      const ancestor = range.commonAncestorContainer as Node
+      const pageEl = (ancestor.nodeType === Node.ELEMENT_NODE
+        ? (ancestor as HTMLElement)
+        : ancestor.parentElement
+      )?.closest('[data-page]') as HTMLElement | null
+      if (!pageEl) return
+      const pageNum = parseInt(pageEl.dataset.page ?? '0')
+      if (pageNum === 0) return
+      const pageRect = pageEl.getBoundingClientRect()
+      const scale = computeScale(baseSize)
+      const domRects = Array.from(range.getClientRects()).filter((r) => r.width > 1 && r.height > 1)
+      if (domRects.length === 0) return
+      const rects = domRects.map((domR) => ({
+        x: (domR.left - pageRect.left) / scale,
+        y: baseSize.height - (domR.top - pageRect.top + domR.height) / scale,
+        w: domR.width / scale,
+        h: domR.height / scale
+      }))
+      addAnnotation(tabId, activeTool as any, pageNum - 1, rects)
+      sel.removeAllRanges()
+    }
+    window.addEventListener('mouseup', onMouseUp)
+    return () => window.removeEventListener('mouseup', onMouseUp)
+  }, [activeTool, tabId, addAnnotation, computeScale, baseSize])
+
+  // Drawing tools: mousedown starts, mousemove updates, mouseup commits
+  useEffect(() => {
+    if (!isDrawingTool(activeTool)) return
+
+    const onMouseDown = (e: MouseEvent) => {
+      if (e.button !== 0) return
+      const target = e.target as Element
+      const pageEl = target.closest('[data-page]') as HTMLElement | null
+      if (!pageEl) return
+      const pageNum = parseInt(pageEl.dataset.page ?? '0')
+      if (pageNum === 0) return
+      e.preventDefault()
+      const pageRect = pageEl.getBoundingClientRect()
+      const scale = computeScale(baseSize)
+      const cssX = e.clientX - pageRect.left
+      const cssY = e.clientY - pageRect.top
+      const { x: pdfX, y: pdfY } = cssToPdf(cssX, cssY, baseSize.height, scale)
+      setDrawState({
+        pageIndex: pageNum - 1,
+        pageRect,
+        currentStroke: [pdfX, pdfY],
+        completedStrokes: [],
+        startPdfX: pdfX, startPdfY: pdfY,
+        endPdfX: pdfX, endPdfY: pdfY
+      })
+    }
+    window.addEventListener('mousedown', onMouseDown)
+    return () => window.removeEventListener('mousedown', onMouseDown)
+  }, [activeTool, computeScale, baseSize])
+
+  useEffect(() => {
+    if (!drawState || !isDrawingTool(activeTool)) return
+
+    const onMouseMove = (e: MouseEvent) => {
+      const scale = computeScale(baseSize)
+      const cssX = e.clientX - drawState.pageRect.left
+      const cssY = e.clientY - drawState.pageRect.top
+      const { x: pdfX, y: pdfY } = cssToPdf(cssX, cssY, baseSize.height, scale)
+      setDrawState((prev) => {
+        if (!prev) return prev
+        if (activeTool === 'ink') {
+          // Subsample: skip point if < 2 screen-pixels from the last one
+          const pts = prev.currentStroke
+          if (pts.length >= 2) {
+            const lpx = pts[pts.length - 2], lpy = pts[pts.length - 1]
+            const dxs = (pdfX - lpx) * scale, dys = (pdfY - lpy) * scale
+            if (dxs * dxs + dys * dys < 4) return prev
+          }
+          return { ...prev, currentStroke: [...prev.currentStroke, pdfX, pdfY], endPdfX: pdfX, endPdfY: pdfY }
+        }
+        return { ...prev, endPdfX: pdfX, endPdfY: pdfY }
+      })
+    }
+
+    const onMouseUp = () => {
+      if (!drawState) return
+      const scale = computeScale(baseSize)
+
+      if (activeTool === 'ink') {
+        const allStrokes = [...drawState.completedStrokes, { points: drawState.currentStroke }]
+        if (allStrokes[0]?.points.length >= 4) {
+          // Compute bounding rect in PDF coords
+          let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+          for (const stroke of allStrokes) {
+            for (let i = 0; i < stroke.points.length; i += 2) {
+              const px = stroke.points[i], py = stroke.points[i + 1]
+              minX = Math.min(minX, px); maxX = Math.max(maxX, px)
+              minY = Math.min(minY, py); maxY = Math.max(maxY, py)
+            }
+          }
+          const annot = addAnnotation(tabId, 'ink', drawState.pageIndex, [{
+            x: minX, y: minY, w: maxX - minX || 1, h: maxY - minY || 1
+          }])
+          updateAnnotation(tabId, annot.id, { inkStrokes: allStrokes, strokeWidth: activeStrokeWidth })
+        }
+      } else if (activeTool === 'rect') {
+        const x = Math.min(drawState.startPdfX, drawState.endPdfX)
+        const y = Math.min(drawState.startPdfY, drawState.endPdfY)
+        const w = Math.abs(drawState.endPdfX - drawState.startPdfX)
+        const h = Math.abs(drawState.endPdfY - drawState.startPdfY)
+        if (w > 2 && h > 2) {
+          addAnnotation(tabId, 'rect', drawState.pageIndex, [{ x, y, w, h }])
+        }
+      } else if (activeTool === 'line' || activeTool === 'arrow') {
+        const dx = drawState.endPdfX - drawState.startPdfX
+        const dy = drawState.endPdfY - drawState.startPdfY
+        if (Math.abs(dx) > 2 || Math.abs(dy) > 2) {
+          const x = Math.min(drawState.startPdfX, drawState.endPdfX)
+          const y = Math.min(drawState.startPdfY, drawState.endPdfY)
+          const w = Math.abs(dx) || 1
+          const h = Math.abs(dy) || 1
+          const annot = addAnnotation(tabId, activeTool as any, drawState.pageIndex, [{ x, y, w, h }])
+          updateAnnotation(tabId, annot.id, {
+            lineStart: { x: drawState.startPdfX, y: drawState.startPdfY },
+            lineEnd: { x: drawState.endPdfX, y: drawState.endPdfY },
+            strokeWidth: activeStrokeWidth
+          })
+        }
+      }
+      setDrawState(null)
+    }
+
+    window.addEventListener('mousemove', onMouseMove)
+    window.addEventListener('mouseup', onMouseUp)
+    return () => {
+      window.removeEventListener('mousemove', onMouseMove)
+      window.removeEventListener('mouseup', onMouseUp)
+    }
+  }, [drawState, activeTool, tabId, computeScale, baseSize, addAnnotation, updateAnnotation])
+
+  // Click to place note or freetext
+  useEffect(() => {
+    if (activeTool !== 'note' && activeTool !== 'freetext') return
+    const onClick = (e: MouseEvent) => {
+      if ((e.target as HTMLElement).closest('.freetext-input')) return
+      // Don't place a new annotation if user clicked on an existing one
+      if ((e.target as Element).closest('[data-annot-id]')) return
+      const target = e.target as Element
+      const pageEl = target.closest('[data-page]') as HTMLElement | null
+      if (!pageEl) return
+      const pageNum = parseInt(pageEl.dataset.page ?? '0')
+      if (pageNum === 0) return
+      const pageRect = pageEl.getBoundingClientRect()
+      const scale = computeScale(baseSize)
+      const pdfX = (e.clientX - pageRect.left) / scale
+      const pdfY = baseSize.height - (e.clientY - pageRect.top) / scale
+      setPendingText({ pageIndex: pageNum - 1, pdfX, pdfY, screenX: e.clientX, screenY: e.clientY })
+      setPendingValue('')
+    }
+    window.addEventListener('click', onClick)
+    return () => window.removeEventListener('click', onClick)
+  }, [activeTool, computeScale, baseSize])
+
+  const handleAnnotEdit = (annot: Annotation, screenX: number, screenY: number) => {
+    setEditingAnnotId(annot.id)
+    setPendingText({ pageIndex: 0, pdfX: 0, pdfY: 0, screenX, screenY })
+    setPendingValue(annot.contents ?? '')
+  }
+
+  const commitText = () => {
+    if (editingAnnotId) {
+      if (pendingValue.trim()) updateAnnotation(tabId, editingAnnotId, { contents: pendingValue.trim() })
+      setEditingAnnotId(null)
+      setPendingText(null)
+      setPendingValue('')
+      return
+    }
+    if (!pendingText || !pendingValue.trim()) { setPendingText(null); return }
+    if (activeTool === 'note') {
+      addAnnotation(tabId, 'note', pendingText.pageIndex,
+        [{ x: pendingText.pdfX, y: pendingText.pdfY - 24, w: 24, h: 24 }], pendingValue.trim())
+    } else {
+      addAnnotation(tabId, 'freetext', pendingText.pageIndex,
+        [{ x: pendingText.pdfX, y: pendingText.pdfY - 60, w: 150, h: 60 }], pendingValue.trim())
+    }
+    setPendingText(null)
+    setPendingValue('')
+  }
 
   if (!pdfDoc || numPages === 0) return null
 
@@ -188,21 +482,69 @@ export function PdfViewer() {
   const placeholderH = Math.round(baseSize.height * scale)
 
   return (
-    <div
-      ref={containerRef}
-      className="h-full overflow-auto bg-gray-400 dark:bg-gray-700 flex flex-col items-center py-4 gap-3"
-    >
-      {Array.from({ length: numPages }, (_, i) => i + 1).map((pageNum) => (
-        <div
-          key={pageNum}
-          ref={(el) => {
-            pageRefs.current[pageNum - 1] = el
+    <>
+      <div
+        ref={containerRef}
+        className={`h-full overflow-auto bg-gray-400 dark:bg-gray-700 flex flex-col items-center py-4 gap-3${isDrawingTool(activeTool) ? ' drawing-mode' : ''}`}
+        style={{ cursor: isDrawingTool(activeTool) ? 'crosshair' : undefined }}
+      >
+        {Array.from({ length: numPages }, (_, i) => i + 1).map((pageNum) => (
+          <div
+            key={pageNum}
+            ref={(el) => { pageRefs.current[pageNum - 1] = el }}
+            data-page={pageNum}
+            className="bg-white shadow-lg relative"
+            style={{
+              width: placeholderW,
+              minHeight: placeholderH,
+              userSelect: drawState ? 'none' : undefined
+            }}
+          >
+            <div className="page-canvas-wrap" style={{ position: 'relative' }} />
+            <AnnotationLayer
+              tabId={tabId}
+              pageIndex={pageNum - 1}
+              pageWidthPt={baseSize.width}
+              pageHeightPt={baseSize.height}
+              scale={scale}
+              onAnnotEdit={handleAnnotEdit}
+            />
+            {/* Live drawing preview — only on the page being drawn */}
+            {drawState && drawState.pageIndex === pageNum - 1 && (
+              <DrawingPreview
+                draw={drawState}
+                tool={activeTool}
+                color={activeColor}
+                opacity={activeOpacity}
+                strokeWidth={activeStrokeWidth}
+                pageWidthPt={baseSize.width}
+                pageHeightPt={baseSize.height}
+                scale={scale}
+              />
+            )}
+          </div>
+        ))}
+      </div>
+
+      {pendingText && (
+        <textarea
+          autoFocus
+          className="freetext-input fixed z-50 border-2 border-blue-500 rounded p-1.5 text-sm shadow-lg resize"
+          style={{
+            left: pendingText.screenX, top: pendingText.screenY,
+            width: 200, height: 90,
+            background: '#f2d5c0', color: '#333', borderColor: '#c8956a'
           }}
-          data-page={pageNum}
-          className="bg-white shadow-lg"
-          style={{ width: placeholderW, minHeight: placeholderH }}
+          value={pendingValue}
+          onChange={(e) => setPendingValue(e.target.value)}
+          placeholder={editingAnnotId ? 'Edit text…' : activeTool === 'note' ? 'Note text, Enter to save…' : 'Type text, Enter to place…'}
+          onBlur={commitText}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); commitText() }
+            if (e.key === 'Escape') { setPendingText(null); setPendingValue(''); setEditingAnnotId(null) }
+          }}
         />
-      ))}
-    </div>
+      )}
+    </>
   )
 }

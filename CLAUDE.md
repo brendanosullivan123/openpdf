@@ -44,4 +44,27 @@ Switched from Electron (Stack A) because Electron's browser process does not ini
 - `npm run build` — production build
 
 ## Current phase
-Phase 1 — Viewer MVP. Do not implement Phase 2+ features until the user confirms Phase 1 is done.
+Phase 2 — Annotations. Phase 1 (Viewer MVP) is complete and confirmed by user.
+
+## Annotation system architecture
+- `src/stores/annotationStore.ts` — per-tab annotation storage, undo/redo stacks, selected tool/color/opacity
+- `src/stores/uiStore.ts` — selectedAnnotId for cross-component highlight sync
+- `src/components/Viewer/AnnotationLayer.tsx` — SVG overlay per page; renders all annotation types; drag-to-move for note/freetext; resize handle for freetext
+- `src/components/Viewer/PdfViewer.tsx` — DrawingPreview SVG for live ink/shape preview; text-selection → markup; click-to-place note/freetext; mousedown/move/up for ink/rect/line/arrow
+- `src/components/Viewer/AnnotationToolbar.tsx` — tool picker, color swatches, opacity slider
+- `src/components/Sidebar/NotesSidebar.tsx` — notes panel: lists note+freetext by page, click to scroll & select
+- `src/utils/pdfWriter.ts` — bakes all annotation types into PDF via pdf-lib; supports highlight, underline, strikethrough, note, freetext, ink, rect, line, arrow
+
+## Annotation types implemented
+- highlight, underline, strikethrough (text markup via selection)
+- note: click to place, floating textarea for text, solid sticky-note icon, listed in Notes sidebar
+- freetext: click to place, peach (#f2d5c0) background, drag to move, resize handle at bottom-right, double-click to edit
+- ink: freehand draw with live SVG preview, stored as InkStroke[]
+- rect: draw rectangle outline
+- line: draw straight line
+- arrow: draw line with open arrowhead
+
+## Keyboard shortcuts
+- Esc: select mode | H: highlight | U: underline | S: strikethrough | N: note | T: text box | D: draw | R: rect | L: line | A: arrow
+- Ctrl+Z: undo | Ctrl+Shift+Z: redo | Delete/Backspace: delete selected annotation
+- Ctrl+S: save annotations to PDF | Ctrl+Shift+S: save as new file

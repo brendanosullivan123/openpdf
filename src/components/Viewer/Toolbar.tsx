@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { useDocumentStore } from '../../stores/documentStore'
 import { useUIStore } from '../../stores/uiStore'
@@ -7,18 +7,21 @@ const ZOOM_PRESETS = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0]
 
 interface Props {
   onOpen: () => void
+  onSave: () => void
 }
 
-export function Toolbar({ onOpen }: Props) {
-  const { activeTabId, activeMeta, setZoom } = useDocumentStore()
+export function Toolbar({ onOpen, onSave }: Props) {
+  const { activeTabId, activeMeta, activeDoc, setZoom } = useDocumentStore()
   const { searchVisible, searchQuery, setSearchVisible, setSearchQuery } = useUIStore()
   const searchRef = useRef<HTMLInputElement>(null)
+  const [pageInput, setPageInput] = useState('')
   const meta = activeMeta()
+  const doc = activeDoc()
   const zoom = meta?.zoom ?? 1.0
+  const numPages = doc?.numPages ?? 0
 
   const adjustZoom = (delta: number) => {
     if (!activeTabId) return
-    // When in a fit mode (zoom < 0), start adjusting from 100%
     const base = zoom < 0 ? 1.0 : zoom
     const next = Math.min(5.0, Math.max(0.1, base + delta))
     setZoom(activeTabId, parseFloat(next.toFixed(2)))
@@ -26,14 +29,9 @@ export function Toolbar({ onOpen }: Props) {
 
   const applyZoomPreset = (value: string) => {
     if (!activeTabId) return
-    if (value === 'fit-width') {
-      // Viewer picks this up via store
-      setZoom(activeTabId, -1)
-    } else if (value === 'fit-page') {
-      setZoom(activeTabId, -2)
-    } else {
-      setZoom(activeTabId, parseFloat(value))
-    }
+    if (value === 'fit-width') setZoom(activeTabId, -1)
+    else if (value === 'fit-page') setZoom(activeTabId, -2)
+    else setZoom(activeTabId, parseFloat(value))
   }
 
   const toggleSearch = () => {
@@ -41,37 +39,55 @@ export function Toolbar({ onOpen }: Props) {
     if (!searchVisible) setTimeout(() => searchRef.current?.focus(), 50)
   }
 
+  const jumpToPage = (raw: string) => {
+    const n = parseInt(raw)
+    if (!isNaN(n) && n >= 1 && n <= numPages) {
+      const el = document.querySelector(`[data-page="${n}"]`) as HTMLElement | null
+      el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+    setPageInput('')
+  }
+
   const zoomLabel =
     zoom === -1 ? 'Fit Width' : zoom === -2 ? 'Fit Page' : `${Math.round(zoom * 100)}%`
 
   return (
-    <div className="flex items-center gap-1 px-2 py-1 bg-gray-50 dark:bg-gray-800 border-b border-gray-300 dark:border-gray-700 shrink-0">
+    <div className="flex items-center gap-1 px-2 py-1 bg-gray-50 dark:bg-gray-800 border-b border-gray-300 dark:border-gray-700 shrink-0 flex-wrap">
       {/* File actions */}
-      <button onClick={onOpen} className="toolbar-btn" title="Open (Ctrl+O)" aria-label="Open">
-        📂
-      </button>
-      <button
-        onClick={() => invoke('print_window')}
-        className="toolbar-btn"
-        title="Print (Ctrl+P)"
-        aria-label="Print"
-        disabled={!activeTabId}
-      >
-        🖨
-      </button>
+      <button onClick={onOpen} className="toolbar-btn" title="Open (Ctrl+O)" aria-label="Open">📂</button>
+      <button onClick={onSave} className="toolbar-btn" title="Save annotations (Ctrl+S)" aria-label="Save" disabled={!activeTabId}>💾</button>
+      <button onClick={() => invoke('print_window')} className="toolbar-btn" title="Print (Ctrl+P)" aria-label="Print" disabled={!activeTabId}>🖨</button>
+
+      <div className="w-px h-5 bg-gray-300 dark:bg-gray-600 mx-1" />
+
+      {/* Page navigation */}
+      {activeTabId && (
+        <div className="flex items-center gap-1 text-xs">
+          <span className="text-gray-500 dark:text-gray-400">p.</span>
+          <input
+            type="number"
+            min={1}
+            max={numPages}
+            value={pageInput}
+            placeholder={String(meta?.currentPage ?? 1)}
+            onChange={(e) => setPageInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') jumpToPage(pageInput)
+              if (e.key === 'Escape') setPageInput('')
+            }}
+            onBlur={() => { if (pageInput) jumpToPage(pageInput) }}
+            className="w-10 text-center text-xs px-1 py-0.5 border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700"
+            title="Jump to page"
+            aria-label="Page number"
+          />
+          <span className="text-gray-400">/ {numPages}</span>
+        </div>
+      )}
 
       <div className="w-px h-5 bg-gray-300 dark:bg-gray-600 mx-1" />
 
       {/* Zoom controls */}
-      <button
-        onClick={() => adjustZoom(-0.25)}
-        className="toolbar-btn"
-        title="Zoom Out (Ctrl+-)"
-        aria-label="Zoom out"
-        disabled={!activeTabId}
-      >
-        −
-      </button>
+      <button onClick={() => adjustZoom(-0.25)} className="toolbar-btn" title="Zoom Out" aria-label="Zoom out" disabled={!activeTabId}>−</button>
 
       <select
         value={zoom === -1 ? 'fit-width' : zoom === -2 ? 'fit-page' : zoom}
@@ -84,21 +100,11 @@ export function Toolbar({ onOpen }: Props) {
         <option value="fit-width">Fit Width</option>
         <option value="fit-page">Fit Page</option>
         {ZOOM_PRESETS.map((z) => (
-          <option key={z} value={z}>
-            {Math.round(z * 100)}%
-          </option>
+          <option key={z} value={z}>{Math.round(z * 100)}%</option>
         ))}
       </select>
 
-      <button
-        onClick={() => adjustZoom(0.25)}
-        className="toolbar-btn"
-        title="Zoom In (Ctrl++)"
-        aria-label="Zoom in"
-        disabled={!activeTabId}
-      >
-        +
-      </button>
+      <button onClick={() => adjustZoom(0.25)} className="toolbar-btn" title="Zoom In" aria-label="Zoom in" disabled={!activeTabId}>+</button>
 
       <div className="w-px h-5 bg-gray-300 dark:bg-gray-600 mx-1" />
 
@@ -120,13 +126,10 @@ export function Toolbar({ onOpen }: Props) {
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Escape') {
-              setSearchVisible(false)
-              setSearchQuery('')
-            }
+            if (e.key === 'Escape') { setSearchVisible(false); setSearchQuery('') }
           }}
           placeholder="Find in document…"
-          className="text-sm px-2 py-0.5 border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700 w-48"
+          className="text-sm px-2 py-0.5 border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700 w-44"
           aria-label="Search query"
         />
       )}

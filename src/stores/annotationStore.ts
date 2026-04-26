@@ -1,0 +1,145 @@
+import { create } from 'zustand'
+import { v4 as uuid } from 'uuid'
+import type { Annotation, AnnotRect, AnnotationType, ToolType } from '@shared/types'
+
+interface AnnotationState {
+  // annotations keyed by tabId, then by annotationId
+  annotations: Record<string, Record<string, Annotation>>
+
+  activeTool: ToolType
+  activeColor: string
+  activeOpacity: number
+
+  // undo stacks keyed by tabId
+  undoStack: Record<string, Annotation[][]>
+  redoStack: Record<string, Annotation[][]>
+
+  setActiveTool: (tool: ToolType) => void
+  setActiveColor: (color: string) => void
+  setActiveOpacity: (opacity: number) => void
+
+  addAnnotation: (tabId: string, type: AnnotationType, pageIndex: number, rects: AnnotRect[], contents?: string) => Annotation
+  updateAnnotation: (tabId: string, id: string, patch: Partial<Annotation>) => void
+  deleteAnnotation: (tabId: string, id: string) => void
+
+  undo: (tabId: string) => void
+  redo: (tabId: string) => void
+
+  getAnnotations: (tabId: string) => Annotation[]
+  getPageAnnotations: (tabId: string, pageIndex: number) => Annotation[]
+  clearTab: (tabId: string) => void
+}
+
+const snapshot = (annotations: Record<string, Annotation>): Annotation[] =>
+  Object.values(annotations)
+
+export const useAnnotationStore = create<AnnotationState>((set, get) => ({
+  annotations: {},
+  activeTool: 'select',
+  activeColor: '#ffff00',
+  activeOpacity: 0.5,
+  undoStack: {},
+  redoStack: {},
+
+  setActiveTool: (activeTool) => set({ activeTool }),
+  setActiveColor: (activeColor) => set({ activeColor }),
+  setActiveOpacity: (activeOpacity) => set({ activeOpacity }),
+
+  addAnnotation: (tabId, type, pageIndex, rects, contents) => {
+    const { annotations, undoStack } = get()
+    const id = uuid()
+    const annot: Annotation = {
+      id,
+      type,
+      pageIndex,
+      rects,
+      color: get().activeColor,
+      opacity: get().activeOpacity,
+      contents,
+      createdAt: Date.now()
+    }
+    const prev = annotations[tabId] ?? {}
+    const prevSnap = snapshot(prev)
+    set({
+      annotations: { ...annotations, [tabId]: { ...prev, [id]: annot } },
+      undoStack: {
+        ...undoStack,
+        [tabId]: [...(undoStack[tabId] ?? []), prevSnap]
+      },
+      redoStack: { ...get().redoStack, [tabId]: [] }
+    })
+    return annot
+  },
+
+  updateAnnotation: (tabId, id, patch) => {
+    const { annotations } = get()
+    const prev = annotations[tabId] ?? {}
+    if (!prev[id]) return
+    set({
+      annotations: {
+        ...annotations,
+        [tabId]: { ...prev, [id]: { ...prev[id], ...patch } }
+      }
+    })
+  },
+
+  deleteAnnotation: (tabId, id) => {
+    const { annotations, undoStack } = get()
+    const prev = annotations[tabId] ?? {}
+    const prevSnap = snapshot(prev)
+    const next = { ...prev }
+    delete next[id]
+    set({
+      annotations: { ...annotations, [tabId]: next },
+      undoStack: {
+        ...undoStack,
+        [tabId]: [...(undoStack[tabId] ?? []), prevSnap]
+      },
+      redoStack: { ...get().redoStack, [tabId]: [] }
+    })
+  },
+
+  undo: (tabId) => {
+    const { annotations, undoStack, redoStack } = get()
+    const stack = undoStack[tabId] ?? []
+    if (stack.length === 0) return
+    const prev = stack[stack.length - 1]
+    const current = snapshot(annotations[tabId] ?? {})
+    const restored = Object.fromEntries(prev.map((a) => [a.id, a]))
+    set({
+      annotations: { ...annotations, [tabId]: restored },
+      undoStack: { ...undoStack, [tabId]: stack.slice(0, -1) },
+      redoStack: { ...redoStack, [tabId]: [...(redoStack[tabId] ?? []), current] }
+    })
+  },
+
+  redo: (tabId) => {
+    const { annotations, undoStack, redoStack } = get()
+    const stack = redoStack[tabId] ?? []
+    if (stack.length === 0) return
+    const next = stack[stack.length - 1]
+    const current = snapshot(annotations[tabId] ?? {})
+    const restored = Object.fromEntries(next.map((a) => [a.id, a]))
+    set({
+      annotations: { ...annotations, [tabId]: restored },
+      redoStack: { ...redoStack, [tabId]: stack.slice(0, -1) },
+      undoStack: { ...undoStack, [tabId]: [...(undoStack[tabId] ?? []), current] }
+    })
+  },
+
+  getAnnotations: (tabId) => Object.values(get().annotations[tabId] ?? {}),
+
+  getPageAnnotations: (tabId, pageIndex) =>
+    Object.values(get().annotations[tabId] ?? {}).filter((a) => a.pageIndex === pageIndex),
+
+  clearTab: (tabId) => {
+    const { annotations, undoStack, redoStack } = get()
+    const next = { ...annotations }
+    delete next[tabId]
+    const us = { ...undoStack }
+    delete us[tabId]
+    const rs = { ...redoStack }
+    delete rs[tabId]
+    set({ annotations: next, undoStack: us, redoStack: rs })
+  }
+}))
