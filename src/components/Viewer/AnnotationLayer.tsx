@@ -218,7 +218,7 @@ function FreeTextBox({ annot, pageHeightPt, scale, selected, onResizeStart }: {
         fill="#f2d5c0" stroke="#c8956a" strokeWidth={1.5} rx={2} />
       <foreignObject x={x + 4} y={y + 4} width={Math.max(0, w - 8)} height={Math.max(0, h - 8)}>
         <div style={{
-          fontSize: 11, color: '#333', wordBreak: 'break-word',
+          fontSize: (annot.fontSize ?? 11) * scale, color: '#333', wordBreak: 'break-word',
           whiteSpace: 'pre-wrap', overflow: 'hidden', height: '100%',
           lineHeight: 1.4, userSelect: 'text', pointerEvents: 'none'
         }}>

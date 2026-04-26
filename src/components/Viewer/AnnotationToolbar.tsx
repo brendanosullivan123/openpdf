@@ -55,7 +55,7 @@ const TOOLS: { id: ToolType; emoji: string; title: string }[] = [
 const STROKE_WIDTHS = [1, 2, 3, 5]
 
 export function AnnotationToolbar() {
-  const { activeTool, activeColor, activeOpacity, activeStrokeWidth, setActiveTool, setActiveColor, setActiveOpacity, setActiveStrokeWidth, setStamp, getAnnotations, updateAnnotation } = useAnnotationStore()
+  const { activeTool, activeColor, activeOpacity, activeStrokeWidth, activeFontSize, setActiveTool, setActiveColor, setActiveOpacity, setActiveStrokeWidth, setActiveFontSize, setStamp, getAnnotations, updateAnnotation } = useAnnotationStore()
   const { activeTabId } = useDocumentStore()
   const { selectedAnnotId } = useUIStore()
   const inkActive = activeTool === 'ink' || activeTool === 'rect' || activeTool === 'line' || activeTool === 'arrow'
@@ -223,6 +223,25 @@ export function AnnotationToolbar() {
         <span className="text-xs text-gray-500 w-7">{Math.round(activeOpacity * 100)}%</span>
       </div>
 
+      {/* Font size — shown when freetext tool is active */}
+      {activeTool === 'freetext' && (
+        <>
+          <div className="w-px h-5 bg-amber-200 dark:bg-amber-700 mx-1 shrink-0" />
+          <div className="flex items-center gap-1 shrink-0">
+            <span className="text-xs text-amber-600 dark:text-amber-400">Size:</span>
+            <select
+              value={activeFontSize}
+              onChange={(e) => setActiveFontSize(parseInt(e.target.value))}
+              className="text-xs px-1 py-0.5 border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700"
+            >
+              {[8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36].map(s => (
+                <option key={s} value={s}>{s}pt</option>
+              ))}
+            </select>
+          </div>
+        </>
+      )}
+
       {/* Selected annotation editor */}
       {selectedAnnot && activeTabId && (
         <>
@@ -259,6 +278,18 @@ export function AnnotationToolbar() {
             />
             <span className="text-xs text-gray-500 w-7">{Math.round(selectedAnnot.opacity * 100)}%</span>
           </div>
+          {selectedAnnot.type === 'freetext' && (
+            <select
+              value={selectedAnnot.fontSize ?? 11}
+              onChange={(e) => updateAnnotation(activeTabId, selectedAnnot.id, { fontSize: parseInt(e.target.value) })}
+              className="text-xs px-1 py-0.5 border border-blue-300 dark:border-blue-600 rounded bg-white dark:bg-gray-700 ml-1 shrink-0"
+              title="Font size"
+            >
+              {[8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36].map(s => (
+                <option key={s} value={s}>{s}pt</option>
+              ))}
+            </select>
+          )}
         </>
       )}
     </div>

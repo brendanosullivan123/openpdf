@@ -43,6 +43,7 @@ export interface Annotation {
   opacity: number        // 0..1
   strokeWidth?: number   // for ink/shape strokes
   contents?: string
+  fontSize?: number           // for freetext annotations
   inkStrokes?: InkStroke[]  // for ink annotations
   // For line/arrow: start/end points in PDF coords
   lineStart?: { x: number; y: number }

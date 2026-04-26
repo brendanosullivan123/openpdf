@@ -390,7 +390,8 @@ export async function flattenAndSave(
         if (!rect) break
         page.drawRectangle({ x: rect.x, y: rect.y, width: rect.w, height: rect.h, color: rgb(0.949, 0.835, 0.753), opacity: annot.opacity, borderColor: rgb(0.784, 0.584, 0.416), borderWidth: 1.5 })
         if (annot.contents) {
-          page.drawText(annot.contents, { x: rect.x + 4, y: rect.y + rect.h - 15, size: 11, font: helvetica, color: rgb(0.2, 0.2, 0.2), maxWidth: rect.w - 8, lineHeight: 14 })
+          const fs = annot.fontSize ?? 11
+          page.drawText(annot.contents, { x: rect.x + 4, y: rect.y + rect.h - fs - 4, size: fs, font: helvetica, color: rgb(0.2, 0.2, 0.2), maxWidth: rect.w - 8, lineHeight: fs * 1.3 })
         }
         break
       }

@@ -10,6 +10,7 @@ interface AnnotationState {
   activeColor: string
   activeOpacity: number
   activeStrokeWidth: number       // for ink/rect/line/arrow
+  activeFontSize: number          // for freetext
   stampImageData: string | null   // base64 PNG for the pending stamp
   stampLabel: string | null       // text shown on the stamp
 
@@ -21,6 +22,7 @@ interface AnnotationState {
   setActiveColor: (color: string) => void
   setActiveOpacity: (opacity: number) => void
   setActiveStrokeWidth: (w: number) => void
+  setActiveFontSize: (size: number) => void
   setStamp: (label: string | null, imageData: string | null) => void
 
   addAnnotation: (tabId: string, type: AnnotationType, pageIndex: number, rects: AnnotRect[], contents?: string) => Annotation
@@ -46,6 +48,7 @@ export const useAnnotationStore = create<AnnotationState>((set, get) => ({
   activeColor: '#ffff00',
   activeOpacity: 0.5,
   activeStrokeWidth: 2,
+  activeFontSize: 11,
   stampImageData: null,
   stampLabel: null,
   undoStack: {},
@@ -55,6 +58,7 @@ export const useAnnotationStore = create<AnnotationState>((set, get) => ({
   setActiveColor: (activeColor) => set({ activeColor }),
   setActiveOpacity: (activeOpacity) => set({ activeOpacity }),
   setActiveStrokeWidth: (activeStrokeWidth) => set({ activeStrokeWidth }),
+  setActiveFontSize: (activeFontSize) => set({ activeFontSize }),
   setStamp: (label, imageData) => set({ stampLabel: label, stampImageData: imageData }),
 
   addAnnotation: (tabId, type, pageIndex, rects, contents) => {
@@ -68,6 +72,7 @@ export const useAnnotationStore = create<AnnotationState>((set, get) => ({
       color: get().activeColor,
       opacity: get().activeOpacity,
       strokeWidth: get().activeStrokeWidth,
+      fontSize: get().activeFontSize,
       contents,
       createdAt: Date.now()
     }
