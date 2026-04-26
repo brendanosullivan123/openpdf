@@ -153,6 +153,7 @@ export function PdfViewer() {
   const renderingRef = useRef<Set<number>>(new Set())
   const [numPages, setNumPages] = useState(0)
   const [baseSize, setBaseSize] = useState<PageSize>({ width: 612, height: 792 })
+  const [loadingPages, setLoadingPages] = useState<Set<number>>(new Set())
   const [pendingText, setPendingText] = useState<PendingText | null>(null)
   const [pendingValue, setPendingValue] = useState('')
   const [editingAnnotId, setEditingAnnotId] = useState<string | null>(null)
@@ -196,6 +197,7 @@ export function PdfViewer() {
       if (!wrap) return
 
       renderingRef.current.add(pageNum)
+      setLoadingPages((prev) => { const next = new Set(prev); next.add(pageNum); return next })
       const page: PDFPageProxy = await pdfDoc.getPage(pageNum)
       const renderDpr = Math.max(window.devicePixelRatio, 2)
       const scale = computeScale(baseSize) * renderDpr
@@ -235,6 +237,7 @@ export function PdfViewer() {
       await textLayer.render()
       page.cleanup()
       renderingRef.current.delete(pageNum)
+      setLoadingPages((prev) => { const next = new Set(prev); next.delete(pageNum); return next })
     },
     [pdfDoc, computeScale, baseSize]
   )
@@ -597,6 +600,14 @@ export function PdfViewer() {
             }}
           >
             <div className="page-canvas-wrap" style={{ position: 'relative' }} />
+            {loadingPages.has(pageNum) && (
+              <div className="absolute inset-0 flex items-center justify-center bg-white/60 dark:bg-gray-900/60 z-30 pointer-events-none">
+                <svg className="animate-spin w-8 h-8 text-gray-400" viewBox="0 0 24 24" fill="none">
+                  <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" strokeOpacity="0.25" />
+                  <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+                </svg>
+              </div>
+            )}
             <AnnotationLayer
               tabId={tabId}
               pageIndex={pageNum - 1}
