@@ -164,6 +164,7 @@ export function PdfViewer() {
   const [editingAnnotId, setEditingAnnotId] = useState<string | null>(null)
   const [drawState, setDrawState] = useState<DrawState | null>(null)
   const [signatePending, setSignaturePending] = useState<{ pageIndex: number; pdfX: number; pdfY: number } | null>(null)
+  const pendingImageRef = useRef<{ data: string; mimeType: 'image/png' | 'image/jpeg'; aspectRatio: number } | null>(null)
 
   const activeStrokeWidth = 2
 
@@ -530,6 +531,57 @@ export function PdfViewer() {
       window.removeEventListener('mouseup', onMouseUp)
     }
   }, [drawState, activeTool, tabId, computeScale, baseSize, addAnnotation, updateAnnotation])
+
+  // Click to place image
+  useEffect(() => {
+    if (activeTool !== 'image') return
+    const onClick = async (e: MouseEvent) => {
+      if ((e.target as Element).closest('[data-annot-id]')) return
+      const target = e.target as Element
+      const pageEl = target.closest('[data-page]') as HTMLElement | null
+      if (!pageEl) return
+
+      // If no pending image, open file picker first
+      if (!pendingImageRef.current) {
+        const input = document.createElement('input')
+        input.type = 'file'
+        input.accept = 'image/png,image/jpeg'
+        input.onchange = () => {
+          const file = input.files?.[0]
+          if (!file) return
+          const reader = new FileReader()
+          reader.onload = () => {
+            const dataUrl = reader.result as string
+            const mimeType = file.type as 'image/png' | 'image/jpeg'
+            const base64 = dataUrl.split(',')[1]
+            const img = new Image()
+            img.onload = () => {
+              pendingImageRef.current = { data: base64, mimeType, aspectRatio: img.width / img.height }
+            }
+            img.src = dataUrl
+          }
+          reader.readAsDataURL(file)
+        }
+        input.click()
+        return
+      }
+
+      const pageNum = parseInt(pageEl.dataset.page ?? '0')
+      if (pageNum === 0) return
+      const pageRect = pageEl.getBoundingClientRect()
+      const scale = computeScale(baseSize)
+      const pdfX = (e.clientX - pageRect.left) / scale
+      const pdfY = baseSize.height - (e.clientY - pageRect.top) / scale
+      const { data, mimeType, aspectRatio } = pendingImageRef.current
+      const W = 150  // default width in PDF pts (~2 inches)
+      const H = W / aspectRatio
+      const annot = addAnnotation(tabId, 'image', pageNum - 1, [{ x: pdfX, y: pdfY - H, w: W, h: H }])
+      updateAnnotation(tabId, annot.id, { imageData: data, imageMimeType: mimeType, opacity: 1 })
+      pendingImageRef.current = null
+    }
+    window.addEventListener('click', onClick)
+    return () => window.removeEventListener('click', onClick)
+  }, [activeTool, computeScale, baseSize, tabId, addAnnotation, updateAnnotation])
 
   // Click to place signature
   useEffect(() => {

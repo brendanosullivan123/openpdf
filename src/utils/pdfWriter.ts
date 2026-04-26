@@ -22,6 +22,7 @@ function subtype(type: Annotation['type']): string {
     case 'line': return 'Line'
     case 'arrow': return 'Line'  // PDF 'Line' with LE arrow end
     case 'redact': return 'Square'
+    case 'image': return ''  // handled separately via page.drawImage
   }
 }
 
@@ -70,7 +71,23 @@ export async function saveAnnotations(
 
   const pages = pdfDoc.getPages()
 
+  // Embed image annotations directly as page content
   for (const annot of annotations) {
+    if (annot.type !== 'image' || !annot.imageData || !annot.rects[0]) continue
+    const page = pages[annot.pageIndex]
+    if (!page) continue
+    const r = annot.rects[0]
+    const imgBytes = Uint8Array.from(atob(annot.imageData), (c) => c.charCodeAt(0))
+    try {
+      const img = annot.imageMimeType === 'image/jpeg'
+        ? await pdfDoc.embedJpg(imgBytes)
+        : await pdfDoc.embedPng(imgBytes)
+      page.drawImage(img, { x: r.x, y: r.y, width: r.w, height: r.h })
+    } catch { /* skip images that fail to embed */ }
+  }
+
+  for (const annot of annotations) {
+    if (annot.type === 'image') continue  // already handled above
     const page = pages[annot.pageIndex]
     if (!page) continue
     const { r, g, b } = hexToRgb(annot.color)

@@ -210,6 +210,7 @@ export default function App() {
         if (e.key === 'a' || e.key === 'A') setActiveTool('arrow')
         if (e.key === 'g' || e.key === 'G') setActiveTool('signature')
         if (e.key === 'x' || e.key === 'X') setActiveTool('redact')
+        if (e.key === 'i' || e.key === 'I') setActiveTool('image')
       }
     }
     window.addEventListener('keydown', handleKey)

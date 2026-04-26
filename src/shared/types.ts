@@ -26,7 +26,7 @@ export interface InkStroke {
   points: number[]  // flat array: [x0,y0, x1,y1, ...]
 }
 
-export type AnnotationType = 'highlight' | 'underline' | 'strikethrough' | 'note' | 'freetext' | 'ink' | 'rect' | 'line' | 'arrow' | 'redact'
+export type AnnotationType = 'highlight' | 'underline' | 'strikethrough' | 'note' | 'freetext' | 'ink' | 'rect' | 'line' | 'arrow' | 'redact' | 'image'
 export type ToolType = 'select' | AnnotationType | 'signature'
 
 export interface SearchMatch {
@@ -47,5 +47,8 @@ export interface Annotation {
   // For line/arrow: start/end points in PDF coords
   lineStart?: { x: number; y: number }
   lineEnd?: { x: number; y: number }
+  // For image annotations
+  imageData?: string  // base64-encoded PNG or JPEG
+  imageMimeType?: 'image/png' | 'image/jpeg'
   createdAt: number
 }

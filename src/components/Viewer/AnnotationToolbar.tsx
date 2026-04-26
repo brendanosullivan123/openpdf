@@ -16,6 +16,7 @@ const TOOLS: { id: ToolType; emoji: string; title: string }[] = [
   { id: 'arrow',         emoji: '→',  title: 'Arrow (A)' },
   { id: 'signature',     emoji: '✍️', title: 'Signature (G)' },
   { id: 'redact',        emoji: '▬',  title: 'Redact (X)' },
+  { id: 'image',         emoji: '🖼',  title: 'Insert Image (I)' },
 ]
 
 const STROKE_WIDTHS = [1, 2, 3, 5]

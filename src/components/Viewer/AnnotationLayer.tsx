@@ -345,6 +345,14 @@ export function AnnotationLayer({ tabId, pageIndex, pageWidthPt, pageHeightPt, s
         el = <rect x={x} y={y} width={w} height={h} fill="#000000" fillOpacity={1} />
         break
       }
+      case 'image': {
+        const r = annot.rects[0]
+        if (!r || !annot.imageData) return null
+        const { x, y, w, h } = pdfRectToSvg(r, pageHeightPt, scale)
+        const href = `data:${annot.imageMimeType ?? 'image/png'};base64,${annot.imageData}`
+        el = <image href={href} x={x} y={y} width={w} height={h} preserveAspectRatio="none" />
+        break
+      }
       case 'line':
         el = <LineAnnotation annot={annot} pageHeightPt={pageHeightPt} scale={scale} />
         break
