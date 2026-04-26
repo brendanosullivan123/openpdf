@@ -351,6 +351,7 @@ export default function App() {
         if (e.key === 'g' || e.key === 'G') setActiveTool('signature')
         if (e.key === 'x' || e.key === 'X') setActiveTool('redact')
         if (e.key === 'i' || e.key === 'I') setActiveTool('image')
+        if (e.key === 'b' || e.key === 'B') setActiveTool('stamp')
       }
     }
     window.addEventListener('keydown', handleKey)

@@ -104,10 +104,13 @@ All ops apply to rawBytes immediately and call `reloadFromBytes()`:
 
 ## Keyboard shortcuts
 - Esc: select | H: highlight | U: underline | S: strikethrough | N: note | T: text box
-- D: draw | R: rect | L: line | A: arrow | G: signature | X: redact | I: insert image
+- D: draw | R: rect | L: line | A: arrow | G: signature | X: redact | I: insert image | B: stamp
 - Ctrl+Z: undo | Ctrl+Shift+Z: redo | Delete/Backspace: delete selected annotation
-- Ctrl+O: open | Ctrl+W: close tab | Ctrl+\: toggle sidebar
+- Ctrl+O: open | Ctrl+W: close tab | Ctrl+\: toggle sidebar | Ctrl+P: print
 - Ctrl+F: toggle search | Ctrl+S: save | Ctrl+Shift+S: save as
+- F3: next match | Shift+F3: prev match
+- PgDn/PgUp: next/prev page | Ctrl+Home/End: first/last page
+- Ctrl+1: 100% | Ctrl+2: fit width | Ctrl+0: fit page | Ctrl+±: zoom step
 
 ## Password-protected PDFs
 `openFromPath` catches PasswordException → shows `PasswordDialog` modal → retries `openFile(filePath, fileName, data, password)` using stored bytes (no disk re-read).

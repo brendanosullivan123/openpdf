@@ -23,6 +23,8 @@ export function StatusBar() {
   const annotCount = getAnnotations(activeTabId).length
   const isDirty = tabData?.isDirty ?? false
 
+  const { stampLabel } = useAnnotationStore()
+
   const toolLabel: Record<string, string> = {
     select: 'Select',
     highlight: 'Highlight (H)',
@@ -37,6 +39,7 @@ export function StatusBar() {
     signature: 'Signature (G)',
     redact: 'Redact (X)',
     image: 'Insert Image (I)',
+    stamp: `Stamp: ${stampLabel ?? 'none'} (B)`,
   }
 
   return (

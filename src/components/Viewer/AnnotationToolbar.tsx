@@ -1,7 +1,35 @@
+import { useState, useRef, useEffect } from 'react'
 import { useAnnotationStore } from '../../stores/annotationStore'
 import type { ToolType } from '@shared/types'
 
 const COLORS = ['#ffff00', '#90ee90', '#ff9900', '#ff6b6b', '#74b9ff', '#a29bfe', '#000000']
+
+const STAMP_PRESETS = [
+  { label: 'APPROVED',     color: '#22a300' },
+  { label: 'DRAFT',        color: '#888888' },
+  { label: 'CONFIDENTIAL', color: '#cc0000' },
+  { label: 'REVIEWED',     color: '#0055cc' },
+  { label: 'VOID',         color: '#cc0000' },
+  { label: 'REJECTED',     color: '#cc0000' },
+]
+
+function generateStampPng(text: string, color: string): string {
+  const W = 280, H = 80
+  const canvas = document.createElement('canvas')
+  canvas.width = W; canvas.height = H
+  const ctx = canvas.getContext('2d')!
+  ctx.clearRect(0, 0, W, H)
+  ctx.strokeStyle = color
+  ctx.lineWidth = 4
+  ctx.strokeRect(6, 6, W - 12, H - 12)
+  ctx.fillStyle = color
+  ctx.globalAlpha = 0.85
+  ctx.font = `bold ${text.length > 9 ? 26 : 32}px Arial, sans-serif`
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(text, W / 2, H / 2)
+  return canvas.toDataURL('image/png').split(',')[1]
+}
 
 const TOOLS: { id: ToolType; emoji: string; title: string }[] = [
   { id: 'select',        emoji: '↖',  title: 'Select / Move (Esc)' },
@@ -17,33 +45,78 @@ const TOOLS: { id: ToolType; emoji: string; title: string }[] = [
   { id: 'signature',     emoji: '✍️', title: 'Signature (G)' },
   { id: 'redact',        emoji: '▬',  title: 'Redact (X)' },
   { id: 'image',         emoji: '🖼',  title: 'Insert Image (I)' },
+  { id: 'stamp',         emoji: '🏷',  title: 'Stamp (B)' },
 ]
 
 const STROKE_WIDTHS = [1, 2, 3, 5]
 
 export function AnnotationToolbar() {
-  const { activeTool, activeColor, activeOpacity, setActiveTool, setActiveColor, setActiveOpacity } = useAnnotationStore()
+  const { activeTool, activeColor, activeOpacity, setActiveTool, setActiveColor, setActiveOpacity, setStamp } = useAnnotationStore()
   const inkActive = activeTool === 'ink' || activeTool === 'rect' || activeTool === 'line' || activeTool === 'arrow'
+  const [stampOpen, setStampOpen] = useState(false)
+  const stampRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!stampOpen) return
+    const close = (e: MouseEvent) => { if (stampRef.current && !stampRef.current.contains(e.target as Node)) setStampOpen(false) }
+    window.addEventListener('mousedown', close)
+    return () => window.removeEventListener('mousedown', close)
+  }, [stampOpen])
+
+  const pickStamp = (label: string, color: string) => {
+    const data = generateStampPng(label, color)
+    setStamp(label, data)
+    setActiveTool('stamp')
+    setStampOpen(false)
+  }
 
   return (
     <div className="flex flex-wrap items-center gap-1 px-2 py-1 bg-amber-50 dark:bg-amber-900/20 border-b border-amber-200 dark:border-amber-800 shrink-0">
       <span className="text-xs text-amber-700 dark:text-amber-400 font-medium mr-1 shrink-0">Annotate:</span>
 
       {/* Tool buttons */}
-      <div className="flex items-center gap-0.5 shrink-0">
+      <div className="flex items-center gap-0.5 shrink-0 relative">
         {TOOLS.map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setActiveTool(t.id)}
-            title={t.title}
-            className={`toolbar-btn text-sm font-medium min-w-[26px] h-[26px] px-1 ${
-              activeTool === t.id
-                ? 'bg-blue-200 dark:bg-blue-700 ring-1 ring-blue-400 rounded'
-                : ''
-            }`}
-          >
-            {t.emoji}
-          </button>
+          t.id === 'stamp' ? (
+            <div key="stamp" ref={stampRef} className="relative">
+              <button
+                onClick={() => setStampOpen((v) => !v)}
+                title={t.title}
+                className={`toolbar-btn text-sm font-medium min-w-[26px] h-[26px] px-1 ${
+                  activeTool === 'stamp' ? 'bg-blue-200 dark:bg-blue-700 ring-1 ring-blue-400 rounded' : ''
+                }`}
+              >
+                {t.emoji}
+              </button>
+              {stampOpen && (
+                <div className="absolute top-full left-0 mt-1 z-50 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded shadow-lg py-1 min-w-[160px]">
+                  {STAMP_PRESETS.map((s) => (
+                    <button
+                      key={s.label}
+                      onClick={() => pickStamp(s.label, s.color)}
+                      className="w-full text-left px-3 py-1.5 text-xs hover:bg-gray-100 dark:hover:bg-gray-700 font-bold"
+                      style={{ color: s.color }}
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            <button
+              key={t.id}
+              onClick={() => setActiveTool(t.id)}
+              title={t.title}
+              className={`toolbar-btn text-sm font-medium min-w-[26px] h-[26px] px-1 ${
+                activeTool === t.id
+                  ? 'bg-blue-200 dark:bg-blue-700 ring-1 ring-blue-400 rounded'
+                  : ''
+              }`}
+            >
+              {t.emoji}
+            </button>
+          )
         ))}
       </div>
 

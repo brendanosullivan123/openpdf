@@ -147,7 +147,7 @@ function DrawingPreview({
 
 export function PdfViewer() {
   const { activeDoc, activeTabId, activeMeta, setZoom, setCurrentPage } = useDocumentStore()
-  const { activeTool, activeColor, activeOpacity, addAnnotation, updateAnnotation } = useAnnotationStore()
+  const { activeTool, activeColor, activeOpacity, addAnnotation, updateAnnotation, stampImageData } = useAnnotationStore()
   const { searchQuery, searchVisible, searchMatches, currentMatchIndex, setSearchMatches, setCurrentMatchIndex } = useUIStore()
   const pdfDoc = activeDoc()
   const meta = activeMeta()
@@ -637,6 +637,28 @@ export function PdfViewer() {
     window.addEventListener('click', onClick)
     return () => window.removeEventListener('click', onClick)
   }, [activeTool, computeScale, baseSize])
+
+  // Click to place a stamp image
+  useEffect(() => {
+    if (activeTool !== 'stamp') return
+    const onClick = (e: MouseEvent) => {
+      if ((e.target as Element).closest('[data-annot-id]')) return
+      const target = e.target as Element
+      const pageEl = target.closest('[data-page]') as HTMLElement | null
+      if (!pageEl) return
+      const pageNum = parseInt(pageEl.dataset.page ?? '0')
+      if (pageNum === 0 || !stampImageData) return
+      const pageRect = pageEl.getBoundingClientRect()
+      const scale = computeScale(baseSize)
+      const pdfX = (e.clientX - pageRect.left) / scale
+      const pdfY = baseSize.height - (e.clientY - pageRect.top) / scale
+      const W = 140, H = 40  // stamp size in PDF pts
+      const annot = addAnnotation(tabId, 'image', pageNum - 1, [{ x: pdfX - W / 2, y: pdfY - H / 2, w: W, h: H }])
+      updateAnnotation(tabId, annot.id, { imageData: stampImageData, imageMimeType: 'image/png', opacity: 0.85 })
+    }
+    window.addEventListener('click', onClick)
+    return () => window.removeEventListener('click', onClick)
+  }, [activeTool, stampImageData, computeScale, baseSize, tabId, addAnnotation, updateAnnotation])
 
   // Click to place note or freetext
   useEffect(() => {

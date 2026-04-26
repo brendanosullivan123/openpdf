@@ -9,6 +9,8 @@ interface AnnotationState {
   activeTool: ToolType
   activeColor: string
   activeOpacity: number
+  stampImageData: string | null   // base64 PNG for the pending stamp
+  stampLabel: string | null       // text shown on the stamp
 
   // undo stacks keyed by tabId
   undoStack: Record<string, Annotation[][]>
@@ -17,6 +19,7 @@ interface AnnotationState {
   setActiveTool: (tool: ToolType) => void
   setActiveColor: (color: string) => void
   setActiveOpacity: (opacity: number) => void
+  setStamp: (label: string | null, imageData: string | null) => void
 
   addAnnotation: (tabId: string, type: AnnotationType, pageIndex: number, rects: AnnotRect[], contents?: string) => Annotation
   updateAnnotation: (tabId: string, id: string, patch: Partial<Annotation>) => void
@@ -40,12 +43,15 @@ export const useAnnotationStore = create<AnnotationState>((set, get) => ({
   activeTool: 'select',
   activeColor: '#ffff00',
   activeOpacity: 0.5,
+  stampImageData: null,
+  stampLabel: null,
   undoStack: {},
   redoStack: {},
 
   setActiveTool: (activeTool) => set({ activeTool }),
   setActiveColor: (activeColor) => set({ activeColor }),
   setActiveOpacity: (activeOpacity) => set({ activeOpacity }),
+  setStamp: (label, imageData) => set({ stampLabel: label, stampImageData: imageData }),
 
   addAnnotation: (tabId, type, pageIndex, rects, contents) => {
     const { annotations, undoStack } = get()
