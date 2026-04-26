@@ -15,7 +15,7 @@ import { PdfViewer } from './components/Viewer/PdfViewer'
 import { StatusBar } from './components/StatusBar'
 import { WelcomeScreen } from './components/WelcomeScreen'
 import { saveAnnotations, flattenAndSave } from './utils/pdfWriter'
-import { mergePdfs, addTextWatermark, imagesToPdf, removeMetadata, extractPages } from './utils/pdfPageOps'
+import { mergePdfs, addTextWatermark, imagesToPdf, removeMetadata, extractPages, addHeaderFooter } from './utils/pdfPageOps'
 
 function parsePageRanges(input: string, numPages: number): { label: string; indices: number[] }[] {
   const parts = input.split(',').map((s) => s.trim()).filter(Boolean)
@@ -187,6 +187,22 @@ export default function App() {
     const tabData = activeTabData()
     const savePath = await save({
       defaultPath: tabData?.fileName.replace(/\.pdf$/i, '_watermark.pdf') ?? 'watermark.pdf',
+      filters: [{ name: 'PDF Files', extensions: ['pdf'] }]
+    })
+    if (savePath) await invoke('write_file', { path: savePath, data: Array.from(result) })
+  }
+
+  const handleHeaderFooter = async () => {
+    const bytes = activeBytes()
+    if (!bytes) return
+    const text = window.prompt('Header/footer text (use {page} and {pages} for page numbers):', 'Page {page} of {pages}')
+    if (text === null) return
+    const position = window.prompt('Position (top-left, top-center, top-right, bottom-left, bottom-center, bottom-right):', 'bottom-center')
+    if (!position) return
+    const result = await addHeaderFooter(bytes, text, { position })
+    const tabData = activeTabData()
+    const savePath = await save({
+      defaultPath: tabData?.fileName.replace(/\.pdf$/i, '_header.pdf') ?? 'header.pdf',
       filters: [{ name: 'PDF Files', extensions: ['pdf'] }]
     })
     if (savePath) await invoke('write_file', { path: savePath, data: Array.from(result) })
@@ -439,7 +455,7 @@ export default function App() {
       className={`flex flex-col h-full bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 ${themeClass} ${theme === 'sepia' ? 'sepia-mode' : ''}`}
     >
       <TabBar onOpen={handleOpen} />
-      <Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportAllPng={handleExportAllPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} onWatermark={handleWatermark} onImagesToPdf={handleImagesToPdf} onRemoveMetadata={handleRemoveMetadata} onSplitPages={handleSplitPages} onResetForm={handleResetForm} onRemovePassword={handleRemovePassword} onFullscreen={handleFullscreen} />
+      <Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportAllPng={handleExportAllPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} onWatermark={handleWatermark} onHeaderFooter={handleHeaderFooter} onImagesToPdf={handleImagesToPdf} onRemoveMetadata={handleRemoveMetadata} onSplitPages={handleSplitPages} onResetForm={handleResetForm} onRemovePassword={handleRemovePassword} onFullscreen={handleFullscreen} />
       {activeDoc() && <AnnotationToolbar />}
       <div className="flex flex-1 overflow-hidden">
         <Sidebar />

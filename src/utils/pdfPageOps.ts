@@ -114,6 +114,40 @@ export async function insertPagesFrom(targetBytes: Uint8Array, sourceBytes: Uint
   return destDoc.save()
 }
 
+// Add a header or footer text to every page.
+// position: 'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right'
+// text supports {page} and {pages} tokens.
+export async function addHeaderFooter(
+  bytes: Uint8Array,
+  text: string,
+  options: { position?: string; fontSize?: number; margin?: number; color?: string } = {}
+): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(bytes)
+  const font = await doc.embedFont(StandardFonts.Helvetica)
+  const fontSize = options.fontSize ?? 10
+  const margin = options.margin ?? 20
+  const hex = (options.color ?? '#000000').replace('#', '')
+  const color = rgb(parseInt(hex.slice(0, 2), 16) / 255, parseInt(hex.slice(2, 4), 16) / 255, parseInt(hex.slice(4, 6), 16) / 255)
+  const pos = options.position ?? 'bottom-center'
+  const isTop = pos.startsWith('top')
+  const align = pos.includes('left') ? 'left' : pos.includes('right') ? 'right' : 'center'
+  const pages = doc.getPages()
+
+  for (let i = 0; i < pages.length; i++) {
+    const page = pages[i]
+    const { width, height } = page.getSize()
+    const label = text.replace('{page}', String(i + 1)).replace('{pages}', String(pages.length))
+    const textWidth = font.widthOfTextAtSize(label, fontSize)
+    let x: number
+    if (align === 'left') x = margin
+    else if (align === 'right') x = width - textWidth - margin
+    else x = (width - textWidth) / 2
+    const y = isTop ? height - margin - fontSize : margin
+    page.drawText(label, { x, y, size: fontSize, font, color })
+  }
+  return doc.save()
+}
+
 export async function mergePdfs(bytesList: Uint8Array[]): Promise<Uint8Array> {
   const destDoc = await PDFDocument.create()
   for (const bytes of bytesList) {
