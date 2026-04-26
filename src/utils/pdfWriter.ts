@@ -21,6 +21,7 @@ function subtype(type: Annotation['type']): string {
     case 'rect': return 'Square'
     case 'line': return 'Line'
     case 'arrow': return 'Line'  // PDF 'Line' with LE arrow end
+    case 'redact': return 'Square'
   }
 }
 
@@ -163,18 +164,23 @@ export async function saveAnnotations(
       }
 
       // ── Rectangle ────────────────────────────────────────────────────────
-      case 'rect': {
+      case 'rect':
+      case 'redact': {
         const rect = annot.rects[0]
         if (!rect) break
-        pushAnnot(pdfDoc, page, [
+        const isRedact = annot.type === 'redact'
+        const fillColor = isRedact ? pdfDoc.context.obj([0, 0, 0]) : undefined
+        const entries: [string, PDFObject][] = [
           ['Type', PDFName.of('Annot')],
           ['Subtype', PDFName.of('Square')],
           ['Rect', rectEntry(pdfDoc, rect)],
           ['C', colorArray],
-          ['CA', PDFNumber.of(annot.opacity)],
+          ['CA', PDFNumber.of(isRedact ? 1 : annot.opacity)],
           ['F', PDFNumber.of(4)],
-          ['BS', pdfDoc.context.obj({ Type: PDFName.of('Border'), S: PDFName.of('S'), W: PDFNumber.of(sw) })]
-        ])
+          ['BS', pdfDoc.context.obj({ Type: PDFName.of('Border'), S: PDFName.of('S'), W: PDFNumber.of(isRedact ? 0 : sw) })]
+        ]
+        if (fillColor) entries.push(['IC', fillColor])
+        pushAnnot(pdfDoc, page, entries)
         break
       }
 

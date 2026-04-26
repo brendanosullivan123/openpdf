@@ -209,6 +209,7 @@ export default function App() {
         if (e.key === 'l' || e.key === 'L') setActiveTool('line')
         if (e.key === 'a' || e.key === 'A') setActiveTool('arrow')
         if (e.key === 'g' || e.key === 'G') setActiveTool('signature')
+        if (e.key === 'x' || e.key === 'X') setActiveTool('redact')
       }
     }
     window.addEventListener('keydown', handleKey)

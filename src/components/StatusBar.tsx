@@ -35,6 +35,7 @@ export function StatusBar() {
     line: 'Line (L)',
     arrow: 'Arrow (A)',
     signature: 'Signature (G)',
+    redact: 'Redact (X)',
   }
 
   return (

@@ -338,6 +338,13 @@ export function AnnotationLayer({ tabId, pageIndex, pageWidthPt, pageHeightPt, s
       case 'rect':
         el = <RectAnnotation annot={annot} pageHeightPt={pageHeightPt} scale={scale} />
         break
+      case 'redact': {
+        const r = annot.rects[0]
+        if (!r) return null
+        const { x, y, w, h } = pdfRectToSvg(r, pageHeightPt, scale)
+        el = <rect x={x} y={y} width={w} height={h} fill="#000000" fillOpacity={1} />
+        break
+      }
       case 'line':
         el = <LineAnnotation annot={annot} pageHeightPt={pageHeightPt} scale={scale} />
         break

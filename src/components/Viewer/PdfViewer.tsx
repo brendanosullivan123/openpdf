@@ -91,11 +91,14 @@ function DrawingPreview({
     const s = toS(draw.startPdfX, draw.startPdfY)
     const e = toS(draw.endPdfX, draw.endPdfY)
 
-    if (tool === 'rect') {
+    if (tool === 'rect' || tool === 'redact') {
       const x = Math.min(s.x, e.x)
       const y = Math.min(s.y, e.y)
       const w = Math.abs(e.x - s.x)
       const h = Math.abs(e.y - s.y)
+      if (tool === 'redact') {
+        return <rect x={x} y={y} width={w} height={h} fill="#000000" fillOpacity={0.7} />
+      }
       return (
         <rect x={x} y={y} width={w} height={h}
           fill="none" stroke={color} strokeOpacity={opacity} strokeWidth={strokeWidth} />
@@ -164,7 +167,7 @@ export function PdfViewer() {
 
   const activeStrokeWidth = 2
 
-  const isDrawingTool = (t: string) => ['ink', 'rect', 'line', 'arrow'].includes(t)
+  const isDrawingTool = (t: string) => ['ink', 'rect', 'line', 'arrow', 'redact'].includes(t)
 
   const computeScale = useCallback(
     (size: PageSize): number => {
@@ -493,13 +496,13 @@ export function PdfViewer() {
           }])
           updateAnnotation(tabId, annot.id, { inkStrokes: allStrokes, strokeWidth: activeStrokeWidth })
         }
-      } else if (activeTool === 'rect') {
+      } else if (activeTool === 'rect' || activeTool === 'redact') {
         const x = Math.min(drawState.startPdfX, drawState.endPdfX)
         const y = Math.min(drawState.startPdfY, drawState.endPdfY)
         const w = Math.abs(drawState.endPdfX - drawState.startPdfX)
         const h = Math.abs(drawState.endPdfY - drawState.startPdfY)
         if (w > 2 && h > 2) {
-          addAnnotation(tabId, 'rect', drawState.pageIndex, [{ x, y, w, h }])
+          addAnnotation(tabId, activeTool as any, drawState.pageIndex, [{ x, y, w, h }])
         }
       } else if (activeTool === 'line' || activeTool === 'arrow') {
         const dx = drawState.endPdfX - drawState.startPdfX

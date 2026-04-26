@@ -26,7 +26,7 @@ export interface InkStroke {
   points: number[]  // flat array: [x0,y0, x1,y1, ...]
 }
 
-export type AnnotationType = 'highlight' | 'underline' | 'strikethrough' | 'note' | 'freetext' | 'ink' | 'rect' | 'line' | 'arrow'
+export type AnnotationType = 'highlight' | 'underline' | 'strikethrough' | 'note' | 'freetext' | 'ink' | 'rect' | 'line' | 'arrow' | 'redact'
 export type ToolType = 'select' | AnnotationType | 'signature'
 
 export interface SearchMatch {
