@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { open, save } from '@tauri-apps/plugin-dialog'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
@@ -7,6 +7,7 @@ import { useDocumentStore } from './stores/documentStore'
 import { useAnnotationStore } from './stores/annotationStore'
 import { useFormStore } from './stores/formStore'
 import { TabBar } from './components/Tabs/TabBar'
+import { PasswordDialog } from './components/PasswordDialog'
 import { Toolbar } from './components/Viewer/Toolbar'
 import { AnnotationToolbar } from './components/Viewer/AnnotationToolbar'
 import { Sidebar } from './components/Sidebar/Sidebar'
@@ -22,12 +23,22 @@ export default function App() {
   const { undo, redo, getAnnotations, deleteAnnotation, setActiveTool } = useAnnotationStore()
   const { getValues: getFormValues } = useFormStore()
 
-  const openFromPath = async (filePath: string) => {
+  // Password prompt state
+  const [pwdPending, setPwdPending] = useState<{ filePath: string; fileName: string; data: Uint8Array; wrong: boolean } | null>(null)
+
+  const openFromPath = async (filePath: string, password?: string) => {
     const raw = await invoke<number[]>('read_file', { path: filePath })
     const data = new Uint8Array(raw)
     const fileName = filePath.replace(/\\/g, '/').split('/').pop() ?? filePath
-    await openFile(filePath, fileName, data)
-    await invoke('add_recent_file', { filePath })
+    try {
+      await openFile(filePath, fileName, data, password)
+      await invoke('add_recent_file', { filePath })
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : String(e)
+      if (msg.includes('PasswordException') || msg.includes('password') || msg.toLowerCase().includes('encrypted')) {
+        setPwdPending({ filePath, fileName, data, wrong: !!password })
+      }
+    }
   }
 
   const handleOpen = async () => {
@@ -183,6 +194,23 @@ export default function App() {
         </main>
       </div>
       <StatusBar />
+      {pwdPending && (
+        <PasswordDialog
+          fileName={pwdPending.fileName}
+          isWrong={pwdPending.wrong}
+          onSubmit={async (pwd) => {
+            const pending = pwdPending
+            setPwdPending(null)
+            try {
+              await openFile(pending.filePath, pending.fileName, pending.data, pwd)
+              if (pending.filePath) await invoke('add_recent_file', { filePath: pending.filePath })
+            } catch {
+              setPwdPending({ ...pending, wrong: true })
+            }
+          }}
+          onCancel={() => setPwdPending(null)}
+        />
+      )}
     </div>
   )
 }
