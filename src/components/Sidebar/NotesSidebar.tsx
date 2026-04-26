@@ -1,13 +1,43 @@
 import { useRef, useEffect } from 'react'
+import { forwardRef } from 'react'
 import { useAnnotationStore } from '../../stores/annotationStore'
 import { useDocumentStore } from '../../stores/documentStore'
 import { useUIStore } from '../../stores/uiStore'
-import type { Annotation } from '@shared/types'
+import type { Annotation, AnnotationType } from '@shared/types'
 
 function scrollPdfToPage(pageNum: number) {
-  // The PDF viewer pages have data-page attributes; scroll to that page
   const el = document.querySelector(`[data-page="${pageNum}"]`) as HTMLElement | null
   el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+const TYPE_ICON: Record<AnnotationType, string> = {
+  highlight: '🟨',
+  underline: '▁',
+  strikethrough: '━',
+  note: '📝',
+  freetext: '🗒',
+  ink: '✏️',
+  rect: '▭',
+  line: '—',
+  arrow: '→',
+  redact: '▓',
+  image: '🖼',
+  link: '🔗',
+}
+
+const TYPE_LABEL: Record<AnnotationType, string> = {
+  highlight: 'Highlight',
+  underline: 'Underline',
+  strikethrough: 'Strikethrough',
+  note: 'Note',
+  freetext: 'Text Box',
+  ink: 'Drawing',
+  rect: 'Rectangle',
+  line: 'Line',
+  arrow: 'Arrow',
+  redact: 'Redaction',
+  image: 'Image',
+  link: 'Link',
 }
 
 export function NotesSidebar() {
@@ -16,20 +46,14 @@ export function NotesSidebar() {
   const { selectedAnnotId, setSelectedAnnotId } = useUIStore()
 
   const annotations = activeTabId ? getAnnotations(activeTabId) : []
-  // Only show notes and freetexts, sorted by page then vertical position (top of page first)
-  const notes = annotations
-    .filter((a) => a.type === 'note' || a.type === 'freetext')
-    .sort((a, b) => {
-      if (a.pageIndex !== b.pageIndex) return a.pageIndex - b.pageIndex
-      // Higher PDF y = higher on page (PDF y=0 is bottom)
-      const ay = a.rects[0]?.y ?? 0
-      const by = b.rects[0]?.y ?? 0
-      return by - ay
-    })
+  const sorted = [...annotations].sort((a, b) => {
+    if (a.pageIndex !== b.pageIndex) return a.pageIndex - b.pageIndex
+    const ay = a.rects[0]?.y ?? 0
+    const by = b.rects[0]?.y ?? 0
+    return by - ay
+  })
 
   const selectedRef = useRef<HTMLDivElement | null>(null)
-
-  // Auto-scroll sidebar to selected note
   useEffect(() => {
     if (selectedAnnotId && selectedRef.current) {
       selectedRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
@@ -40,80 +64,96 @@ export function NotesSidebar() {
     return <p className="text-xs text-gray-400 p-3">No document open</p>
   }
 
-  if (notes.length === 0) {
+  if (sorted.length === 0) {
     return (
       <div className="p-4 text-center">
-        <p className="text-xs text-gray-400">No notes yet.</p>
-        <p className="text-xs text-gray-400 mt-1">Use the Note or Text Box tools to add notes.</p>
+        <p className="text-xs text-gray-400">No annotations yet.</p>
+        <p className="text-xs text-gray-400 mt-1">Use the annotation tools to mark up this document.</p>
       </div>
     )
   }
 
+  // Group by page
+  const byPage = new Map<number, Annotation[]>()
+  for (const a of sorted) {
+    const arr = byPage.get(a.pageIndex) ?? []
+    arr.push(a)
+    byPage.set(a.pageIndex, arr)
+  }
+
   return (
-    <div className="flex flex-col gap-1 py-2 px-1">
-      {notes.map((annot) => (
-        <NoteCard
-          key={annot.id}
-          annot={annot}
-          isSelected={selectedAnnotId === annot.id}
-          onSelect={() => {
-            setSelectedAnnotId(annot.id)
-            scrollPdfToPage(annot.pageIndex + 1)
-          }}
-          onDelete={() => {
-            if (activeTabId) deleteAnnotation(activeTabId, annot.id)
-            if (selectedAnnotId === annot.id) setSelectedAnnotId(null)
-          }}
-          ref={selectedAnnotId === annot.id ? selectedRef : null}
-        />
+    <div className="flex flex-col py-2 px-1 gap-2">
+      {Array.from(byPage.entries()).map(([pageIndex, annots]) => (
+        <div key={pageIndex}>
+          <div className="px-2 py-0.5 text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide">
+            Page {pageIndex + 1}
+          </div>
+          <div className="flex flex-col gap-0.5">
+            {annots.map((annot) => (
+              <AnnotCard
+                key={annot.id}
+                annot={annot}
+                isSelected={selectedAnnotId === annot.id}
+                onSelect={() => {
+                  setSelectedAnnotId(annot.id)
+                  scrollPdfToPage(annot.pageIndex + 1)
+                }}
+                onDelete={() => {
+                  if (activeTabId) deleteAnnotation(activeTabId, annot.id)
+                  if (selectedAnnotId === annot.id) setSelectedAnnotId(null)
+                }}
+                ref={selectedAnnotId === annot.id ? selectedRef : null}
+              />
+            ))}
+          </div>
+        </div>
       ))}
     </div>
   )
 }
 
-import { forwardRef } from 'react'
-
-const NoteCard = forwardRef<HTMLDivElement, {
+const AnnotCard = forwardRef<HTMLDivElement, {
   annot: Annotation
   isSelected: boolean
   onSelect: () => void
   onDelete: () => void
 }>(({ annot, isSelected, onSelect, onDelete }, ref) => {
-  const label = annot.type === 'note' ? 'Note' : 'Text Box'
-  const preview = annot.contents?.trim() || '(empty)'
+  const icon = TYPE_ICON[annot.type]
+  const label = TYPE_LABEL[annot.type]
+  const preview = annot.type === 'link' ? (annot.uri ?? '(no URL)')
+    : annot.type === 'note' || annot.type === 'freetext' ? (annot.contents?.trim() || '(empty)')
+    : null
 
   return (
     <div
       ref={ref}
       onClick={onSelect}
-      className={`relative flex flex-col gap-0.5 px-2 py-2 rounded cursor-pointer text-xs transition-colors ${
+      className={`relative flex flex-col gap-0.5 px-2 py-1.5 rounded cursor-pointer text-xs transition-colors ${
         isSelected
           ? 'bg-blue-50 dark:bg-blue-900/40 ring-1 ring-blue-400'
           : 'hover:bg-gray-100 dark:hover:bg-gray-700'
       }`}
     >
-      {/* Left color bar — the "connection" indicator matching the annotation color */}
-      <div
-        className="absolute left-0 top-1 bottom-1 w-1 rounded-r"
-        style={{ backgroundColor: annot.color }}
-      />
-
+      <div className="absolute left-0 top-1 bottom-1 w-1 rounded-r" style={{ backgroundColor: annot.color }} />
       <div className="pl-2 flex items-center justify-between gap-1">
-        <span className="font-semibold text-gray-700 dark:text-gray-300">
-          {label} · p.{annot.pageIndex + 1}
+        <span className="font-medium text-gray-700 dark:text-gray-300 flex items-center gap-1">
+          <span className="text-[11px]">{icon}</span>
+          {label}
         </span>
         <button
           onClick={(e) => { e.stopPropagation(); onDelete() }}
           className="text-gray-300 hover:text-red-500 dark:text-gray-600 dark:hover:text-red-400 leading-none px-0.5"
-          title="Delete"
+          title="Delete annotation"
         >
           ×
         </button>
       </div>
-      <p className="pl-2 text-gray-500 dark:text-gray-400 truncate" title={annot.contents}>
-        {preview}
-      </p>
+      {preview && (
+        <p className="pl-2 text-gray-500 dark:text-gray-400 truncate" title={preview}>
+          {preview}
+        </p>
+      )}
     </div>
   )
 })
-NoteCard.displayName = 'NoteCard'
+AnnotCard.displayName = 'AnnotCard'

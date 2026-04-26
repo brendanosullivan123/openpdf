@@ -13,13 +13,11 @@ export function Sidebar() {
 
   if (!sidebarOpen) return null
 
-  const noteCount = activeTabId
-    ? getAnnotations(activeTabId).filter((a) => a.type === 'note' || a.type === 'freetext').length
-    : 0
+  const annotCount = activeTabId ? getAnnotations(activeTabId).length : 0
 
   const TABS: { id: SidebarTab; label: string; badge?: number }[] = [
     { id: 'thumbnails', label: 'Pages' },
-    { id: 'notes', label: 'Notes', badge: noteCount > 0 ? noteCount : undefined },
+    { id: 'notes', label: 'Annotations', badge: annotCount > 0 ? annotCount : undefined },
     { id: 'bookmarks', label: 'Bookmarks' },
   ]
 
