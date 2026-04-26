@@ -15,7 +15,7 @@ import { WelcomeScreen } from './components/WelcomeScreen'
 import { saveAnnotations } from './utils/pdfWriter'
 
 export default function App() {
-  const { theme, toggleSidebar, selectedAnnotId, setSelectedAnnotId } = useUIStore()
+  const { theme, toggleSidebar, selectedAnnotId, setSelectedAnnotId, searchVisible, setSearchVisible, setSearchMatches, setCurrentMatchIndex } = useUIStore()
   const { openFile, activeDoc, closeTab, activeTabId, activeTabData, markDirty } = useDocumentStore()
   const { undo, redo, getAnnotations, deleteAnnotation, setActiveTool } = useAnnotationStore()
 
@@ -89,13 +89,22 @@ export default function App() {
     return () => { unlisten?.() }
   }, [])
 
+  // Clear search results when switching tabs
+  useEffect(() => {
+    setSearchMatches([])
+    setCurrentMatchIndex(0)
+  }, [activeTabId])
+
   // Keyboard shortcuts
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey
       const tag = (e.target as HTMLElement).tagName
 
-      // Don't intercept when typing in an input/textarea
+      // Ctrl+F works even when focused on an input
+      if (mod && e.key === 'f') { e.preventDefault(); setSearchVisible(!searchVisible); return }
+
+      // Don't intercept other shortcuts when typing in an input/textarea
       if (tag === 'INPUT' || tag === 'TEXTAREA') return
 
       if (mod && e.key === 'o') { e.preventDefault(); handleOpen() }

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, useEffect } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { useDocumentStore } from '../../stores/documentStore'
 import { useUIStore } from '../../stores/uiStore'
@@ -38,10 +38,11 @@ export function Toolbar({ onOpen, onSave }: Props) {
     else setZoom(activeTabId, parseFloat(value))
   }
 
-  const toggleSearch = () => {
-    setSearchVisible(!searchVisible)
-    if (!searchVisible) setTimeout(() => searchRef.current?.focus(), 50)
-  }
+  const toggleSearch = () => setSearchVisible(!searchVisible)
+
+  useEffect(() => {
+    if (searchVisible) setTimeout(() => searchRef.current?.focus(), 50)
+  }, [searchVisible])
 
   const jumpToPage = (raw: string) => {
     const n = parseInt(raw)
