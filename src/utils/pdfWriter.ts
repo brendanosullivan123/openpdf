@@ -1,5 +1,65 @@
-import { PDFDocument, PDFName, PDFArray, PDFNumber, PDFString, PDFObject, PDFTextField, PDFCheckBox, PDFDropdown, StandardFonts, rgb } from 'pdf-lib'
+import { PDFDocument, PDFArray, PDFName, PDFNumber, PDFString, PDFObject, PDFTextField, PDFCheckBox, PDFDropdown, StandardFonts, rgb } from 'pdf-lib'
 import type { Annotation, AnnotRect } from '@shared/types'
+
+// Structurally redact: wrap existing page content in an even-odd clip path that
+// excludes the redaction rectangles, then fill those rects with black.
+// This makes the underlying text invisible during rendering and to PDF readers
+// that honour clip paths. The original byte stream is not physically removed,
+// but the clip path prevents the text from being surfaced.
+async function applyRedactions(bytes: Uint8Array, annotations: Annotation[]): Promise<Uint8Array> {
+  const pdfDoc = await PDFDocument.load(bytes)
+  const pages = pdfDoc.getPages()
+
+  // Group redact rects by page
+  const byPage = new Map<number, AnnotRect[]>()
+  for (const annot of annotations) {
+    if (annot.type !== 'redact' || !annot.rects[0]) continue
+    const arr = byPage.get(annot.pageIndex) ?? []
+    arr.push(annot.rects[0])
+    byPage.set(annot.pageIndex, arr)
+  }
+
+  for (const [pageIndex, rects] of byPage) {
+    const page = pages[pageIndex]
+    if (!page) continue
+    const { width, height } = page.getSize()
+    const enc = new TextEncoder()
+
+    // Prefix stream: q + page rect + redact rects + W* (even-odd clip) + n
+    const clipLines = ['q', `0 0 ${width.toFixed(2)} ${height.toFixed(2)} re`,
+      ...rects.map(r => `${r.x.toFixed(2)} ${r.y.toFixed(2)} ${r.w.toFixed(2)} ${r.h.toFixed(2)} re`),
+      'W*', 'n']
+    const clipBytes = enc.encode(clipLines.join('\n') + '\n')
+
+    // Suffix stream: Q (restore graphics state) + black fill over each redact rect
+    const blackLines = ['Q', '0 0 0 rg',
+      ...rects.map(r => `${r.x.toFixed(2)} ${r.y.toFixed(2)} ${r.w.toFixed(2)} ${r.h.toFixed(2)} re f`)]
+    const blackBytes = enc.encode(blackLines.join('\n') + '\n')
+
+    const clipRef = pdfDoc.context.register(
+      pdfDoc.context.stream(clipBytes, { Length: clipBytes.byteLength })
+    )
+    const blackRef = pdfDoc.context.register(
+      pdfDoc.context.stream(blackBytes, { Length: blackBytes.byteLength })
+    )
+
+    // Get existing content refs (may be a single ref or an array of refs)
+    const contentsVal = page.node.get(PDFName.of('Contents'))
+    const existingRefs: PDFObject[] = []
+    if (contentsVal instanceof PDFArray) {
+      for (let i = 0; i < contentsVal.size(); i++) {
+        const item = contentsVal.get(i)
+        if (item) existingRefs.push(item)
+      }
+    } else if (contentsVal) {
+      existingRefs.push(contentsVal)
+    }
+
+    page.node.set(PDFName.of('Contents'), pdfDoc.context.obj([clipRef, ...existingRefs, blackRef]))
+  }
+
+  return pdfDoc.save()
+}
 
 function hexToRgb(hex: string): { r: number; g: number; b: number } {
   const h = hex.replace('#', '')
@@ -248,13 +308,16 @@ export async function saveAnnotations(
 }
 
 // Flatten: bake annotations and form fields into page content so they become non-editable.
-// Uses page drawing primitives instead of PDF annotation dictionaries.
+// Redact annotations are applied structurally (even-odd clip + black fill) before flattening.
 export async function flattenAndSave(
   originalData: Uint8Array,
   annotations: Annotation[],
   formValues: Record<string, string | boolean> = {}
 ): Promise<Uint8Array> {
-  const pdfDoc = await PDFDocument.load(originalData)
+  // Apply structural redactions first (modifies content streams, not just draws on top)
+  const hasRedactions = annotations.some(a => a.type === 'redact')
+  const baseData = hasRedactions ? await applyRedactions(originalData, annotations) : originalData
+  const pdfDoc = await PDFDocument.load(baseData)
 
   // Apply and flatten AcroForm fields
   if (Object.keys(formValues).length > 0) {
@@ -295,6 +358,7 @@ export async function flattenAndSave(
   // Draw all other annotations as page content
   for (const annot of annotations) {
     if (annot.type === 'image') continue
+    if (annot.type === 'redact') continue  // handled structurally by applyRedactions above
     const page = pages[annot.pageIndex]
     if (!page) continue
     const { r, g, b } = hexToRgb(annot.color)
@@ -343,12 +407,6 @@ export async function flattenAndSave(
         const rect = annot.rects[0]
         if (!rect) break
         page.drawRectangle({ x: rect.x, y: rect.y, width: rect.w, height: rect.h, borderColor: color, borderWidth: sw, opacity: annot.opacity })
-        break
-      }
-      case 'redact': {
-        const rect = annot.rects[0]
-        if (!rect) break
-        page.drawRectangle({ x: rect.x, y: rect.y, width: rect.w, height: rect.h, color: rgb(0, 0, 0) })
         break
       }
       case 'line': {
