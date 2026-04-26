@@ -9,9 +9,10 @@ const ZOOM_PRESETS = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0]
 interface Props {
   onOpen: () => void
   onSave: () => void
+  onMerge: () => void
 }
 
-export function Toolbar({ onOpen, onSave }: Props) {
+export function Toolbar({ onOpen, onSave, onMerge }: Props) {
   const { activeTabId, activeMeta, activeDoc, setZoom } = useDocumentStore()
   const {
     searchVisible, searchQuery, setSearchVisible, setSearchQuery,
@@ -60,7 +61,8 @@ export function Toolbar({ onOpen, onSave }: Props) {
     <div className="flex items-center gap-1 px-2 py-1 bg-gray-50 dark:bg-gray-800 border-b border-gray-300 dark:border-gray-700 shrink-0 flex-wrap">
       {/* File actions */}
       <button onClick={onOpen} className="toolbar-btn" title="Open (Ctrl+O)" aria-label="Open">📂</button>
-      <button onClick={onSave} className="toolbar-btn" title="Save annotations (Ctrl+S)" aria-label="Save" disabled={!activeTabId}>💾</button>
+      <button onClick={onSave} className="toolbar-btn" title="Save (Ctrl+S)" aria-label="Save" disabled={!activeTabId}>💾</button>
+      <button onClick={onMerge} className="toolbar-btn" title="Merge PDFs…" aria-label="Merge PDFs">⊕</button>
       <button onClick={() => invoke('print_window')} className="toolbar-btn" title="Print (Ctrl+P)" aria-label="Print" disabled={!activeTabId}>🖨</button>
 
       <div className="w-px h-5 bg-gray-300 dark:bg-gray-600 mx-1" />

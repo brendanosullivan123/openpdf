@@ -13,6 +13,7 @@ import { PdfViewer } from './components/Viewer/PdfViewer'
 import { StatusBar } from './components/StatusBar'
 import { WelcomeScreen } from './components/WelcomeScreen'
 import { saveAnnotations } from './utils/pdfWriter'
+import { mergePdfs } from './utils/pdfPageOps'
 
 export default function App() {
   const { theme, toggleSidebar, selectedAnnotId, setSelectedAnnotId, searchVisible, setSearchVisible, setSearchMatches, setCurrentMatchIndex } = useUIStore()
@@ -35,6 +36,22 @@ export default function App() {
     if (!result) return
     const paths = Array.isArray(result) ? result : [result]
     for (const p of paths) await openFromPath(p)
+  }
+
+  const handleMerge = async () => {
+    const result = await open({ multiple: true, filters: [{ name: 'PDF Files', extensions: ['pdf'] }] })
+    if (!result) return
+    const paths = Array.isArray(result) ? result : [result]
+    if (paths.length < 2) return
+    const bytesList: Uint8Array[] = await Promise.all(
+      paths.map(async (p) => {
+        const raw = await invoke<number[]>('read_file', { path: p })
+        return new Uint8Array(raw)
+      })
+    )
+    const merged = await mergePdfs(bytesList)
+    const newTabId = await openFile(null, 'merged.pdf', merged)
+    markDirty(newTabId, true)
   }
 
   const handleSave = async (saveAs = false) => {
@@ -147,7 +164,7 @@ export default function App() {
       className={`flex flex-col h-full bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 ${themeClass} ${theme === 'sepia' ? 'sepia-mode' : ''}`}
     >
       <TabBar onOpen={handleOpen} />
-      <Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} />
+      <Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} />
       {activeDoc() && <AnnotationToolbar />}
       <div className="flex flex-1 overflow-hidden">
         <Sidebar />

@@ -2,7 +2,7 @@ import { useEffect, useRef, useCallback, useState } from 'react'
 import type { PDFPageProxy } from 'pdfjs-dist'
 import { useDocumentStore } from '../../stores/documentStore'
 import { useAnnotationStore } from '../../stores/annotationStore'
-import { deletePage, rotatePage, reorderPages } from '../../utils/pdfPageOps'
+import { deletePage, rotatePage, reorderPages, insertBlankPage } from '../../utils/pdfPageOps'
 
 const THUMB_SCALE = 0.25
 
@@ -114,6 +114,23 @@ export function ThumbnailSidebar() {
     }
   }
 
+  const doInsertBlank = async (afterPageNum: number) => {
+    const bytes = activeBytes()
+    if (!bytes || !pdfDoc) return
+    setBusy(true)
+    try {
+      const page = await pdfDoc.getPage(afterPageNum)
+      const vp = page.getViewport({ scale: 1 })
+      page.cleanup()
+      const newBytes = await insertBlankPage(bytes, afterPageNum - 1, vp.width, vp.height)
+      await reloadFromBytes(tabId, newBytes)
+      markDirty(tabId, true)
+    } finally {
+      setBusy(false)
+      setCtxMenu(null)
+    }
+  }
+
   const doReorder = async (dragIdx: number, dropIdx: number) => {
     const bytes = activeBytes()
     if (!bytes || dragIdx === dropIdx) return
@@ -215,6 +232,13 @@ export function ThumbnailSidebar() {
             onClick={() => doRotate(ctxMenu.pageNum, -90)}
           >
             Rotate CCW 90°
+          </button>
+          <div className="my-1 border-t border-gray-200 dark:border-gray-600" />
+          <button
+            className="w-full text-left px-3 py-1.5 hover:bg-gray-100 dark:hover:bg-gray-700"
+            onClick={() => doInsertBlank(ctxMenu.pageNum)}
+          >
+            Insert Blank Page After
           </button>
           <div className="my-1 border-t border-gray-200 dark:border-gray-600" />
           <button

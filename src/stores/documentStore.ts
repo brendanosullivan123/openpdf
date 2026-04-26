@@ -16,7 +16,7 @@ interface DocumentState {
   activeTabId: string | null
   docs: Record<string, DocMeta>
 
-  openFile: (filePath: string, fileName: string, data: Uint8Array) => Promise<void>
+  openFile: (filePath: string | null, fileName: string, data: Uint8Array) => Promise<string>
   reloadFromBytes: (tabId: string, bytes: Uint8Array) => Promise<void>
   closeTab: (tabId: string) => void
   setActiveTab: (tabId: string) => void
@@ -43,6 +43,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       activeTabId: id,
       docs: { ...s.docs, [id]: { pdfDoc, rawBytes: data, zoom: 1.0, currentPage: 1 } }
     }))
+    return id
   },
 
   reloadFromBytes: async (tabId, bytes) => {

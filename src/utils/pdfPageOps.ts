@@ -22,6 +22,12 @@ export async function reorderPages(bytes: Uint8Array, newOrder: number[]): Promi
   return destDoc.save()
 }
 
+export async function insertBlankPage(bytes: Uint8Array, afterPageIndex: number, widthPt: number, heightPt: number): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(bytes)
+  doc.insertPage(afterPageIndex + 1, [widthPt, heightPt])
+  return doc.save()
+}
+
 export async function mergePdfs(bytesList: Uint8Array[]): Promise<Uint8Array> {
   const destDoc = await PDFDocument.create()
   for (const bytes of bytesList) {
