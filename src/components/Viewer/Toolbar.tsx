@@ -12,9 +12,11 @@ interface Props {
   onMerge: () => void
   onExportPng: () => void
   onExportText: () => void
+  onPrint: () => void
+  onFlatten: () => void
 }
 
-export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportText }: Props) {
+export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportText, onPrint, onFlatten }: Props) {
   const { activeTabId, activeMeta, activeDoc, setZoom } = useDocumentStore()
   const {
     searchVisible, searchQuery, setSearchVisible, setSearchQuery,
@@ -67,7 +69,8 @@ export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportText }: 
       <button onClick={onMerge} className="toolbar-btn" title="Merge PDFs…" aria-label="Merge PDFs">⊕</button>
       <button onClick={onExportPng} className="toolbar-btn" title="Export current page as PNG" aria-label="Export PNG" disabled={!activeTabId}>🖼</button>
       <button onClick={onExportText} className="toolbar-btn" title="Export full text as .txt" aria-label="Export text" disabled={!activeTabId}>📄</button>
-      <button onClick={() => invoke('print_window')} className="toolbar-btn" title="Print (Ctrl+P)" aria-label="Print" disabled={!activeTabId}>🖨</button>
+      <button onClick={onPrint} className="toolbar-btn" title="Print (Ctrl+P)" aria-label="Print" disabled={!activeTabId}>🖨</button>
+      <button onClick={onFlatten} className="toolbar-btn" title="Flatten annotations &amp; form fields into page content, then Save As…" aria-label="Flatten and save" disabled={!activeTabId}>⬛</button>
 
       <div className="w-px h-5 bg-gray-300 dark:bg-gray-600 mx-1" />
 

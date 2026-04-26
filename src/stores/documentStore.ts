@@ -24,6 +24,8 @@ interface DocumentState {
   setCurrentPage: (tabId: string, page: number) => void
   markDirty: (tabId: string, dirty: boolean) => void
 
+  closeAllTabs: () => void
+
   activeDoc: () => PDFDocumentProxy | null
   activeMeta: () => DocMeta | null
   activeTabData: () => DocumentTab | null
@@ -68,6 +70,12 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         ? (remaining.length > 0 ? remaining[remaining.length - 1].id : null)
         : activeTabId
     set({ tabs: remaining, activeTabId: newActive, docs: newDocs })
+  },
+
+  closeAllTabs: () => {
+    const { docs } = get()
+    for (const meta of Object.values(docs)) meta.pdfDoc.destroy()
+    set({ tabs: [], activeTabId: null, docs: {} })
   },
 
   setActiveTab: (tabId) => set({ activeTabId: tabId }),

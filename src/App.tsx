@@ -14,12 +14,12 @@ import { Sidebar } from './components/Sidebar/Sidebar'
 import { PdfViewer } from './components/Viewer/PdfViewer'
 import { StatusBar } from './components/StatusBar'
 import { WelcomeScreen } from './components/WelcomeScreen'
-import { saveAnnotations } from './utils/pdfWriter'
+import { saveAnnotations, flattenAndSave } from './utils/pdfWriter'
 import { mergePdfs } from './utils/pdfPageOps'
 
 export default function App() {
   const { theme, toggleSidebar, selectedAnnotId, setSelectedAnnotId, searchVisible, setSearchVisible, setSearchMatches, setCurrentMatchIndex } = useUIStore()
-  const { openFile, activeDoc, closeTab, activeTabId, activeTabData, markDirty, activeBytes } = useDocumentStore()
+  const { openFile, activeDoc, closeTab, closeAllTabs, activeTabId, activeTabData, markDirty, activeBytes, activeMeta, setZoom } = useDocumentStore()
   const { undo, redo, getAnnotations, deleteAnnotation, setActiveTool } = useAnnotationStore()
   const { getValues: getFormValues } = useFormStore()
 
@@ -129,6 +129,28 @@ export default function App() {
     markDirty(activeTabId, false)
   }
 
+  const handlePrint = () => invoke('print_window')
+
+  const handleFlattenSave = async () => {
+    if (!activeTabId) return
+    const tabData = activeTabData()
+    const bytes = activeBytes()
+    if (!tabData || !bytes) return
+    const annotations = getAnnotations(activeTabId)
+    const formValues = getFormValues(activeTabId)
+    const flattened = await flattenAndSave(bytes, annotations, formValues)
+    const savePath = await save({
+      defaultPath: tabData.fileName.replace(/\.pdf$/i, '_flat.pdf'),
+      filters: [{ name: 'PDF Files', extensions: ['pdf'] }]
+    })
+    if (savePath) await invoke('write_file', { path: savePath, data: Array.from(flattened) })
+  }
+
+  const scrollToPage = (pageNum: number) => {
+    const el = document.querySelector(`[data-page="${pageNum}"]`) as HTMLElement | null
+    el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
   // Mark document dirty whenever annotations or form values change for the active tab
   const prevAnnotCountRef = useRef(0)
   const prevFormCountRef = useRef(0)
@@ -181,12 +203,28 @@ export default function App() {
       if (tag === 'INPUT' || tag === 'TEXTAREA') return
 
       if (mod && e.key === 'o') { e.preventDefault(); handleOpen() }
+      if (mod && e.key === 'p') { e.preventDefault(); handlePrint() }
       if (mod && e.key === 'w') { e.preventDefault(); if (activeTabId) closeTab(activeTabId) }
       if (mod && e.key === '\\') { e.preventDefault(); toggleSidebar() }
       if (mod && e.shiftKey && (e.key === 'S' || e.key === 's')) { e.preventDefault(); handleSave(true) }
       else if (mod && e.key === 's') { e.preventDefault(); handleSave(false) }
       if (mod && e.shiftKey && (e.key === 'Z' || e.key === 'z')) { e.preventDefault(); if (activeTabId) redo(activeTabId) }
       else if (mod && e.key === 'z') { e.preventDefault(); if (activeTabId) undo(activeTabId) }
+
+      // Zoom shortcuts
+      if (activeTabId && mod && (e.key === '+' || e.key === '=' || e.key === 'Add')) {
+        e.preventDefault()
+        const m = activeMeta(); const base = (m?.zoom ?? 1) < 0 ? 1 : (m?.zoom ?? 1)
+        setZoom(activeTabId, parseFloat(Math.min(5, base + 0.25).toFixed(2)))
+      }
+      if (activeTabId && mod && (e.key === '-' || e.key === 'Subtract')) {
+        e.preventDefault()
+        const m = activeMeta(); const base = (m?.zoom ?? 1) < 0 ? 1 : (m?.zoom ?? 1)
+        setZoom(activeTabId, parseFloat(Math.max(0.1, base - 0.25).toFixed(2)))
+      }
+      if (activeTabId && mod && e.key === '1') { e.preventDefault(); setZoom(activeTabId, 1.0) }
+      if (activeTabId && mod && e.key === '2') { e.preventDefault(); setZoom(activeTabId, -1) }
+      if (activeTabId && mod && e.key === '0') { e.preventDefault(); setZoom(activeTabId, -2) }
 
       // Delete selected annotation
       if ((e.key === 'Delete' || e.key === 'Backspace') && selectedAnnotId && activeTabId) {
@@ -195,8 +233,25 @@ export default function App() {
         setSelectedAnnotId(null)
       }
 
-      // Annotation tool shortcuts (only when a doc is open)
+      // Page navigation
       if (!activeTabId) return
+      const meta = activeMeta()
+      const numPages = activeDoc()?.numPages ?? 0
+      if (e.key === 'PageDown' && !mod) { e.preventDefault(); scrollToPage(Math.min(numPages, (meta?.currentPage ?? 1) + 1)) }
+      if (e.key === 'PageUp' && !mod) { e.preventDefault(); scrollToPage(Math.max(1, (meta?.currentPage ?? 1) - 1)) }
+      if (e.key === 'Home' && mod) { e.preventDefault(); scrollToPage(1) }
+      if (e.key === 'End' && mod) { e.preventDefault(); scrollToPage(numPages) }
+
+      // Search: F3 / Shift+F3
+      if (e.key === 'F3') {
+        e.preventDefault()
+        const { searchMatches, currentMatchIndex, setCurrentMatchIndex } = useUIStore.getState()
+        if (searchMatches.length === 0) return
+        if (e.shiftKey) setCurrentMatchIndex((currentMatchIndex - 1 + searchMatches.length) % searchMatches.length)
+        else setCurrentMatchIndex((currentMatchIndex + 1) % searchMatches.length)
+      }
+
+      // Annotation tool shortcuts (only when a doc is open)
       if (!mod) {
         if (e.key === 'Escape') { setActiveTool('select'); setSelectedAnnotId(null) }
         if (e.key === 'h' || e.key === 'H') setActiveTool('highlight')
@@ -224,7 +279,7 @@ export default function App() {
       className={`flex flex-col h-full bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 ${themeClass} ${theme === 'sepia' ? 'sepia-mode' : ''}`}
     >
       <TabBar onOpen={handleOpen} />
-      <Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportText={handleExportText} />
+      <Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} />
       {activeDoc() && <AnnotationToolbar />}
       <div className="flex flex-1 overflow-hidden">
         <Sidebar />

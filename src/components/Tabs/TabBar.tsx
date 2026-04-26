@@ -5,7 +5,7 @@ interface Props {
 }
 
 export function TabBar({ onOpen }: Props) {
-  const { tabs, activeTabId, setActiveTab, closeTab } = useDocumentStore()
+  const { tabs, activeTabId, setActiveTab, closeTab, closeAllTabs } = useDocumentStore()
 
   return (
     <div className="flex items-center bg-gray-100 dark:bg-gray-800 border-b border-gray-300 dark:border-gray-700 min-h-[36px] overflow-x-auto shrink-0">
@@ -42,6 +42,16 @@ export function TabBar({ onOpen }: Props) {
       >
         +
       </button>
+      {tabs.length > 1 && (
+        <button
+          onClick={() => closeAllTabs()}
+          className="ml-auto px-2 py-1.5 text-xs text-gray-400 hover:text-red-500 dark:hover:text-red-400 hover:bg-gray-200 dark:hover:bg-gray-700 shrink-0"
+          aria-label="Close all tabs"
+          title="Close all tabs"
+        >
+          Close all
+        </button>
+      )}
     </div>
   )
 }

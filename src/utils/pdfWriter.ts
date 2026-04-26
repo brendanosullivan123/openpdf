@@ -1,4 +1,4 @@
-import { PDFDocument, PDFName, PDFArray, PDFNumber, PDFString, PDFObject, PDFTextField, PDFCheckBox, PDFDropdown } from 'pdf-lib'
+import { PDFDocument, PDFName, PDFArray, PDFNumber, PDFString, PDFObject, PDFTextField, PDFCheckBox, PDFDropdown, StandardFonts, rgb } from 'pdf-lib'
 import type { Annotation, AnnotRect } from '@shared/types'
 
 function hexToRgb(hex: string): { r: number; g: number; b: number } {
@@ -223,6 +223,142 @@ export async function saveAnnotations(
           entries.push(['LE', pdfDoc.context.obj([PDFName.of('None'), PDFName.of('OpenArrow')])])
         }
         pushAnnot(pdfDoc, page, entries)
+        break
+      }
+    }
+  }
+
+  return pdfDoc.save()
+}
+
+// Flatten: bake annotations and form fields into page content so they become non-editable.
+// Uses page drawing primitives instead of PDF annotation dictionaries.
+export async function flattenAndSave(
+  originalData: Uint8Array,
+  annotations: Annotation[],
+  formValues: Record<string, string | boolean> = {}
+): Promise<Uint8Array> {
+  const pdfDoc = await PDFDocument.load(originalData)
+
+  // Apply and flatten AcroForm fields
+  if (Object.keys(formValues).length > 0) {
+    try {
+      const form = pdfDoc.getForm()
+      for (const field of form.getFields()) {
+        const name = field.getName()
+        if (!(name in formValues)) continue
+        const value = formValues[name]
+        try {
+          if (field instanceof PDFTextField) field.setText(String(value))
+          else if (field instanceof PDFCheckBox) value ? field.check() : field.uncheck()
+          else if (field instanceof PDFDropdown) field.select(String(value))
+        } catch { /* skip */ }
+      }
+      form.flatten()
+    } catch { /* no form */ }
+  }
+
+  const pages = pdfDoc.getPages()
+  const helvetica = await pdfDoc.embedFont(StandardFonts.Helvetica)
+
+  // Embed image annotations first (same as saveAnnotations)
+  for (const annot of annotations) {
+    if (annot.type !== 'image' || !annot.imageData || !annot.rects[0]) continue
+    const page = pages[annot.pageIndex]
+    if (!page) continue
+    const r = annot.rects[0]
+    const imgBytes = Uint8Array.from(atob(annot.imageData), (c) => c.charCodeAt(0))
+    try {
+      const img = annot.imageMimeType === 'image/jpeg'
+        ? await pdfDoc.embedJpg(imgBytes)
+        : await pdfDoc.embedPng(imgBytes)
+      page.drawImage(img, { x: r.x, y: r.y, width: r.w, height: r.h })
+    } catch { /* skip */ }
+  }
+
+  // Draw all other annotations as page content
+  for (const annot of annotations) {
+    if (annot.type === 'image') continue
+    const page = pages[annot.pageIndex]
+    if (!page) continue
+    const { r, g, b } = hexToRgb(annot.color)
+    const color = rgb(r, g, b)
+    const sw = annot.strokeWidth ?? 2
+
+    switch (annot.type) {
+      case 'highlight': {
+        for (const rect of annot.rects) {
+          page.drawRectangle({ x: rect.x, y: rect.y, width: rect.w, height: rect.h, color, opacity: annot.opacity })
+        }
+        break
+      }
+      case 'underline': {
+        for (const rect of annot.rects) {
+          page.drawLine({ start: { x: rect.x, y: rect.y }, end: { x: rect.x + rect.w, y: rect.y }, thickness: 1.5, color, opacity: annot.opacity })
+        }
+        break
+      }
+      case 'strikethrough': {
+        for (const rect of annot.rects) {
+          const midY = rect.y + rect.h / 2
+          page.drawLine({ start: { x: rect.x, y: midY }, end: { x: rect.x + rect.w, y: midY }, thickness: 1.5, color, opacity: annot.opacity })
+        }
+        break
+      }
+      case 'freetext': {
+        const rect = annot.rects[0]
+        if (!rect) break
+        page.drawRectangle({ x: rect.x, y: rect.y, width: rect.w, height: rect.h, color: rgb(0.949, 0.835, 0.753), opacity: annot.opacity, borderColor: rgb(0.784, 0.584, 0.416), borderWidth: 1.5 })
+        if (annot.contents) {
+          page.drawText(annot.contents, { x: rect.x + 4, y: rect.y + rect.h - 15, size: 11, font: helvetica, color: rgb(0.2, 0.2, 0.2), maxWidth: rect.w - 8, lineHeight: 14 })
+        }
+        break
+      }
+      case 'note': {
+        const rect = annot.rects[0]
+        if (!rect) break
+        page.drawRectangle({ x: rect.x, y: rect.y, width: 22, height: 22, color, borderColor: rgb(0, 0, 0), borderWidth: 1, opacity: 0.9 })
+        if (annot.contents) {
+          page.drawText(annot.contents.slice(0, 20), { x: rect.x + 2, y: rect.y + 6, size: 7, font: helvetica, color: rgb(0.1, 0.1, 0.1), maxWidth: 18 })
+        }
+        break
+      }
+      case 'rect': {
+        const rect = annot.rects[0]
+        if (!rect) break
+        page.drawRectangle({ x: rect.x, y: rect.y, width: rect.w, height: rect.h, borderColor: color, borderWidth: sw, opacity: annot.opacity })
+        break
+      }
+      case 'redact': {
+        const rect = annot.rects[0]
+        if (!rect) break
+        page.drawRectangle({ x: rect.x, y: rect.y, width: rect.w, height: rect.h, color: rgb(0, 0, 0) })
+        break
+      }
+      case 'line': {
+        const ls = annot.lineStart, le = annot.lineEnd
+        if (!ls || !le) break
+        page.drawLine({ start: { x: ls.x, y: ls.y }, end: { x: le.x, y: le.y }, thickness: sw, color, opacity: annot.opacity })
+        break
+      }
+      case 'arrow': {
+        const ls = annot.lineStart, le = annot.lineEnd
+        if (!ls || !le) break
+        page.drawLine({ start: { x: ls.x, y: ls.y }, end: { x: le.x, y: le.y }, thickness: sw, color, opacity: annot.opacity })
+        const angle = Math.atan2(le.y - ls.y, le.x - ls.x)
+        const len = 10, spread = 0.4
+        page.drawLine({ start: le, end: { x: le.x - len * Math.cos(angle - spread), y: le.y - len * Math.sin(angle - spread) }, thickness: sw, color, opacity: annot.opacity })
+        page.drawLine({ start: le, end: { x: le.x - len * Math.cos(angle + spread), y: le.y - len * Math.sin(angle + spread) }, thickness: sw, color, opacity: annot.opacity })
+        break
+      }
+      case 'ink': {
+        const strokes = annot.inkStrokes ?? []
+        for (const stroke of strokes) {
+          const pts = stroke.points
+          for (let i = 0; i < pts.length - 2; i += 2) {
+            page.drawLine({ start: { x: pts[i], y: pts[i + 1] }, end: { x: pts[i + 2], y: pts[i + 3] }, thickness: sw, color, opacity: annot.opacity })
+          }
+        }
         break
       }
     }
