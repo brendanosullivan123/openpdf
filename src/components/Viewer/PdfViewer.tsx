@@ -148,7 +148,7 @@ function DrawingPreview({
 export function PdfViewer() {
   const { activeDoc, activeTabId, activeMeta, setZoom, setCurrentPage } = useDocumentStore()
   const { activeTool, activeColor, activeOpacity, addAnnotation, updateAnnotation, stampImageData } = useAnnotationStore()
-  const { searchQuery, searchVisible, searchMatches, currentMatchIndex, setSearchMatches, setCurrentMatchIndex } = useUIStore()
+  const { searchQuery, searchVisible, searchMatches, currentMatchIndex, setSearchMatches, setCurrentMatchIndex, viewRotation } = useUIStore()
   const pdfDoc = activeDoc()
   const meta = activeMeta()
   const tabId = activeTabId!
@@ -756,7 +756,7 @@ export function PdfViewer() {
       <div
         ref={containerRef}
         className={`h-full overflow-auto bg-gray-400 dark:bg-gray-700 flex flex-col items-center py-4 gap-3${isDrawingTool(activeTool) ? ' drawing-mode' : ''}`}
-        style={{ cursor: isDrawingTool(activeTool) ? 'crosshair' : undefined }}
+        style={{ cursor: isDrawingTool(activeTool) ? 'crosshair' : undefined, transform: viewRotation ? `rotate(${viewRotation}deg)` : undefined, transformOrigin: 'center center' }}
       >
         {Array.from({ length: numPages }, (_, i) => i + 1).map((pageNum) => (
           <div

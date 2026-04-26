@@ -35,7 +35,7 @@ function parsePageRanges(input: string, numPages: number): { label: string; indi
 }
 
 export default function App() {
-  const { theme, toggleSidebar, selectedAnnotId, setSelectedAnnotId, searchVisible, setSearchVisible, setSearchMatches, setCurrentMatchIndex } = useUIStore()
+  const { theme, toggleSidebar, selectedAnnotId, setSelectedAnnotId, searchVisible, setSearchVisible, setSearchMatches, setCurrentMatchIndex, resetViewRotation } = useUIStore()
   const { openFile, activeDoc, closeTab, closeAllTabs, activeTabId, activeTabData, markDirty, activeBytes, activeMeta, setZoom } = useDocumentStore()
   const { undo, redo, getAnnotations, deleteAnnotation, setActiveTool } = useAnnotationStore()
   const { getValues: getFormValues, clearTab: clearFormTab } = useFormStore()
@@ -352,10 +352,11 @@ export default function App() {
     return () => { unlisten?.() }
   }, [])
 
-  // Clear search results when switching tabs
+  // Clear search results and reset view rotation when switching tabs
   useEffect(() => {
     setSearchMatches([])
     setCurrentMatchIndex(0)
+    resetViewRotation()
   }, [activeTabId])
 
   // Keyboard shortcuts

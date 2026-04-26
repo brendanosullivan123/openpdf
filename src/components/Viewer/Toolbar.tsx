@@ -28,7 +28,8 @@ export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportAllPng, 
   const { activeTabId, activeMeta, activeDoc, setZoom } = useDocumentStore()
   const {
     searchVisible, searchQuery, setSearchVisible, setSearchQuery,
-    theme, setTheme, searchMatches, currentMatchIndex, setCurrentMatchIndex
+    theme, setTheme, searchMatches, currentMatchIndex, setCurrentMatchIndex,
+    viewRotation, rotateView, resetViewRotation
   } = useUIStore()
   const searchRef = useRef<HTMLInputElement>(null)
   const [pageInput, setPageInput] = useState('')
@@ -139,6 +140,25 @@ export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportAllPng, 
       </select>
 
       <button onClick={() => adjustZoom(0.25)} className="toolbar-btn" title="Zoom In" aria-label="Zoom in" disabled={!activeTabId}>+</button>
+
+      <div className="w-px h-5 bg-gray-300 dark:bg-gray-600 mx-1" />
+
+      {/* View rotation (does not modify PDF) */}
+      <button
+        onClick={rotateView}
+        className={`toolbar-btn text-xs ${viewRotation !== 0 ? 'bg-amber-100 dark:bg-amber-900' : ''}`}
+        title={viewRotation !== 0 ? `View rotated ${viewRotation}° (click to continue rotating)` : 'Rotate view (does not modify PDF)'}
+        aria-label="Rotate view"
+        disabled={!activeTabId}
+      >⟳</button>
+      {viewRotation !== 0 && (
+        <button
+          onClick={resetViewRotation}
+          className="toolbar-btn text-xs text-amber-700 dark:text-amber-300"
+          title="Reset view rotation"
+          aria-label="Reset rotation"
+        >{viewRotation}°×</button>
+      )}
 
       <div className="w-px h-5 bg-gray-300 dark:bg-gray-600 mx-1" />
 
