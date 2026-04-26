@@ -63,6 +63,12 @@ body,
   background: rgba(180, 120, 0, 0.3);
 }
 
+/* Dark mode: invert PDF page canvases so text reads as light-on-dark.
+   hue-rotate(180deg) preserves approximate colours (inverted twice = same hue). */
+.dark .page-canvas-wrap canvas {
+  filter: invert(0.88) hue-rotate(180deg);
+}
+
 /* Scrollbar styling */
 ::-webkit-scrollbar {
   width: 6px;
