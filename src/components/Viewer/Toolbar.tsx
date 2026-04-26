@@ -24,9 +24,10 @@ interface Props {
   onRemovePassword: () => void
   onExportAnnotations: () => void
   onImportAnnotations: () => void
+  onShowShortcuts: () => void
 }
 
-export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportAllPng, onExportText, onPrint, onFullscreen, onFlatten, onWatermark, onHeaderFooter, onImagesToPdf, onRemoveMetadata, onSplitPages, onResetForm, onRemovePassword, onExportAnnotations, onImportAnnotations }: Props) {
+export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportAllPng, onExportText, onPrint, onFullscreen, onFlatten, onWatermark, onHeaderFooter, onImagesToPdf, onRemoveMetadata, onSplitPages, onResetForm, onRemovePassword, onExportAnnotations, onImportAnnotations, onShowShortcuts }: Props) {
   const { activeTabId, activeMeta, activeDoc, setZoom } = useDocumentStore()
   const {
     searchVisible, searchQuery, setSearchVisible, setSearchQuery,
@@ -180,6 +181,14 @@ export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportAllPng, 
       </select>
 
       <div className="w-px h-5 bg-gray-300 dark:bg-gray-600 mx-1" />
+
+      {/* Shortcuts help */}
+      <button
+        onClick={onShowShortcuts}
+        className="toolbar-btn text-xs font-bold"
+        title="Keyboard shortcuts (?)"
+        aria-label="Keyboard shortcuts"
+      >?</button>
 
       {/* Search toggle */}
       <button

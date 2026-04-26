@@ -14,6 +14,7 @@ import { Sidebar } from './components/Sidebar/Sidebar'
 import { PdfViewer } from './components/Viewer/PdfViewer'
 import { StatusBar } from './components/StatusBar'
 import { WelcomeScreen } from './components/WelcomeScreen'
+import { ShortcutsModal } from './components/ShortcutsModal'
 import { saveAnnotations, flattenAndSave } from './utils/pdfWriter'
 import { mergePdfs, addTextWatermark, imagesToPdf, removeMetadata, extractPages, addHeaderFooter } from './utils/pdfPageOps'
 
@@ -42,6 +43,9 @@ export default function App() {
 
   // Annotation clipboard (copy/paste)
   const annotClipboardRef = useRef<import('./shared/types').Annotation | null>(null)
+
+  // Keyboard shortcuts modal
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
 
   // Password prompt state
   const [pwdPending, setPwdPending] = useState<{ filePath: string; fileName: string; data: Uint8Array; wrong: boolean } | null>(null)
@@ -494,9 +498,12 @@ export default function App() {
         else setCurrentMatchIndex((currentMatchIndex + 1) % searchMatches.length)
       }
 
+      // Keyboard shortcuts help
+      if (!mod && (e.key === '?' || e.key === '/')) { e.preventDefault(); setShortcutsOpen((v) => !v) }
+
       // Annotation tool shortcuts (only when a doc is open)
       if (!mod) {
-        if (e.key === 'Escape') { setActiveTool('select'); setSelectedAnnotId(null) }
+        if (e.key === 'Escape') { setActiveTool('select'); setSelectedAnnotId(null); setShortcutsOpen(false) }
         if (e.key === 'h' || e.key === 'H') setActiveTool('highlight')
         if (e.key === 'u' || e.key === 'U') setActiveTool('underline')
         if (e.key === 's' || e.key === 'S') setActiveTool('strikethrough')
@@ -523,7 +530,7 @@ export default function App() {
       className={`flex flex-col h-full bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 ${themeClass} ${theme === 'sepia' ? 'sepia-mode' : ''}`}
     >
       <TabBar onOpen={handleOpen} />
-      <Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportAllPng={handleExportAllPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} onWatermark={handleWatermark} onHeaderFooter={handleHeaderFooter} onImagesToPdf={handleImagesToPdf} onRemoveMetadata={handleRemoveMetadata} onSplitPages={handleSplitPages} onResetForm={handleResetForm} onRemovePassword={handleRemovePassword} onFullscreen={handleFullscreen} onExportAnnotations={handleExportAnnotations} onImportAnnotations={handleImportAnnotations} />
+      <Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportAllPng={handleExportAllPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} onWatermark={handleWatermark} onHeaderFooter={handleHeaderFooter} onImagesToPdf={handleImagesToPdf} onRemoveMetadata={handleRemoveMetadata} onSplitPages={handleSplitPages} onResetForm={handleResetForm} onRemovePassword={handleRemovePassword} onFullscreen={handleFullscreen} onExportAnnotations={handleExportAnnotations} onImportAnnotations={handleImportAnnotations} onShowShortcuts={() => setShortcutsOpen(true)} />
       {activeDoc() && <AnnotationToolbar />}
       <div className="flex flex-1 overflow-hidden">
         <Sidebar />
@@ -532,6 +539,7 @@ export default function App() {
         </main>
       </div>
       <StatusBar />
+      {shortcutsOpen && <ShortcutsModal onClose={() => setShortcutsOpen(false)} />}
       {pwdPending && (
         <PasswordDialog
           fileName={pwdPending.fileName}
