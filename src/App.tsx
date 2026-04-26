@@ -15,7 +15,24 @@ import { PdfViewer } from './components/Viewer/PdfViewer'
 import { StatusBar } from './components/StatusBar'
 import { WelcomeScreen } from './components/WelcomeScreen'
 import { saveAnnotations, flattenAndSave } from './utils/pdfWriter'
-import { mergePdfs } from './utils/pdfPageOps'
+import { mergePdfs, addTextWatermark, imagesToPdf, removeMetadata, extractPages } from './utils/pdfPageOps'
+
+function parsePageRanges(input: string, numPages: number): { label: string; indices: number[] }[] {
+  const parts = input.split(',').map((s) => s.trim()).filter(Boolean)
+  const result: { label: string; indices: number[] }[] = []
+  for (const part of parts) {
+    const m = part.match(/^(\d+)(?:-(\d+))?$/)
+    if (!m) continue
+    const start = parseInt(m[1])
+    const end = m[2] ? parseInt(m[2]) : start
+    const indices: number[] = []
+    for (let i = start; i <= end; i++) {
+      if (i >= 1 && i <= numPages) indices.push(i - 1)
+    }
+    if (indices.length) result.push({ label: part.replace(/-/g, '_'), indices })
+  }
+  return result
+}
 
 export default function App() {
   const { theme, toggleSidebar, selectedAnnotId, setSelectedAnnotId, searchVisible, setSearchVisible, setSearchMatches, setCurrentMatchIndex } = useUIStore()
@@ -130,6 +147,67 @@ export default function App() {
   }
 
   const handlePrint = () => invoke('print_window')
+
+  const handleWatermark = async () => {
+    const bytes = activeBytes()
+    if (!bytes) return
+    const text = window.prompt('Watermark text:', 'CONFIDENTIAL')
+    if (!text) return
+    const result = await addTextWatermark(bytes, text)
+    const tabData = activeTabData()
+    const savePath = await save({
+      defaultPath: tabData?.fileName.replace(/\.pdf$/i, '_watermark.pdf') ?? 'watermark.pdf',
+      filters: [{ name: 'PDF Files', extensions: ['pdf'] }]
+    })
+    if (savePath) await invoke('write_file', { path: savePath, data: Array.from(result) })
+  }
+
+  const handleImagesToPdf = async () => {
+    const result = await open({ multiple: true, filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg'] }] })
+    if (!result) return
+    const paths = Array.isArray(result) ? result : [result]
+    const imageList = await Promise.all(paths.map(async (p) => {
+      const raw = await invoke<number[]>('read_file', { path: p })
+      const lower = p.toLowerCase()
+      const mimeType = lower.endsWith('.jpg') || lower.endsWith('.jpeg') ? 'image/jpeg' : 'image/png'
+      return { data: new Uint8Array(raw), mimeType }
+    }))
+    const pdfBytes = await imagesToPdf(imageList)
+    const savePath = await save({ defaultPath: 'images.pdf', filters: [{ name: 'PDF Files', extensions: ['pdf'] }] })
+    if (savePath) {
+      await invoke('write_file', { path: savePath, data: Array.from(pdfBytes) })
+      await openFile(savePath, 'images.pdf', pdfBytes)
+    }
+  }
+
+  const handleRemoveMetadata = async () => {
+    const bytes = activeBytes()
+    if (!bytes || !activeTabId) return
+    const cleaned = await removeMetadata(bytes)
+    const tabData = activeTabData()
+    const savePath = await save({
+      defaultPath: tabData?.fileName.replace(/\.pdf$/i, '_clean.pdf') ?? 'clean.pdf',
+      filters: [{ name: 'PDF Files', extensions: ['pdf'] }]
+    })
+    if (savePath) await invoke('write_file', { path: savePath, data: Array.from(cleaned) })
+  }
+
+  const handleSplitPages = async () => {
+    const doc = activeDoc()
+    const bytes = activeBytes()
+    if (!doc || !bytes) return
+    const numPages = doc.numPages
+    const input = window.prompt(`Split pages (e.g. "1-3,5,7-${numPages}"):`, `1-${Math.ceil(numPages / 2)},${Math.ceil(numPages / 2) + 1}-${numPages}`)
+    if (!input) return
+    const ranges = parsePageRanges(input, numPages)
+    if (!ranges.length) return
+    for (const range of ranges) {
+      const pdfBytes = await extractPages(bytes, range.indices)
+      const label = range.label
+      const savePath = await save({ defaultPath: `pages_${label}.pdf`, filters: [{ name: 'PDF Files', extensions: ['pdf'] }] })
+      if (savePath) await invoke('write_file', { path: savePath, data: Array.from(pdfBytes) })
+    }
+  }
 
   const handleFlattenSave = async () => {
     if (!activeTabId) return
@@ -279,7 +357,7 @@ export default function App() {
       className={`flex flex-col h-full bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 ${themeClass} ${theme === 'sepia' ? 'sepia-mode' : ''}`}
     >
       <TabBar onOpen={handleOpen} />
-      <Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} />
+      <Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} onWatermark={handleWatermark} onImagesToPdf={handleImagesToPdf} onRemoveMetadata={handleRemoveMetadata} onSplitPages={handleSplitPages} />
       {activeDoc() && <AnnotationToolbar />}
       <div className="flex flex-1 overflow-hidden">
         <Sidebar />

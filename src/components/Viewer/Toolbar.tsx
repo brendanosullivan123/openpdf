@@ -1,5 +1,4 @@
 import { useRef, useState, useEffect } from 'react'
-import { invoke } from '@tauri-apps/api/core'
 import { useDocumentStore } from '../../stores/documentStore'
 import { useUIStore } from '../../stores/uiStore'
 import type { Theme } from '@shared/types'
@@ -14,9 +13,13 @@ interface Props {
   onExportText: () => void
   onPrint: () => void
   onFlatten: () => void
+  onWatermark: () => void
+  onImagesToPdf: () => void
+  onRemoveMetadata: () => void
+  onSplitPages: () => void
 }
 
-export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportText, onPrint, onFlatten }: Props) {
+export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportText, onPrint, onFlatten, onWatermark, onImagesToPdf, onRemoveMetadata, onSplitPages }: Props) {
   const { activeTabId, activeMeta, activeDoc, setZoom } = useDocumentStore()
   const {
     searchVisible, searchQuery, setSearchVisible, setSearchQuery,
@@ -66,11 +69,18 @@ export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportText, on
       {/* File actions */}
       <button onClick={onOpen} className="toolbar-btn" title="Open (Ctrl+O)" aria-label="Open">📂</button>
       <button onClick={onSave} className="toolbar-btn" title="Save (Ctrl+S)" aria-label="Save" disabled={!activeTabId}>💾</button>
-      <button onClick={onMerge} className="toolbar-btn" title="Merge PDFs…" aria-label="Merge PDFs">⊕</button>
-      <button onClick={onExportPng} className="toolbar-btn" title="Export current page as PNG" aria-label="Export PNG" disabled={!activeTabId}>🖼</button>
-      <button onClick={onExportText} className="toolbar-btn" title="Export full text as .txt" aria-label="Export text" disabled={!activeTabId}>📄</button>
       <button onClick={onPrint} className="toolbar-btn" title="Print (Ctrl+P)" aria-label="Print" disabled={!activeTabId}>🖨</button>
-      <button onClick={onFlatten} className="toolbar-btn" title="Flatten annotations &amp; form fields into page content, then Save As…" aria-label="Flatten and save" disabled={!activeTabId}>⬛</button>
+      <ToolsMenu
+        hasDoc={!!activeTabId}
+        onMerge={onMerge}
+        onExportPng={onExportPng}
+        onExportText={onExportText}
+        onFlatten={onFlatten}
+        onWatermark={onWatermark}
+        onImagesToPdf={onImagesToPdf}
+        onRemoveMetadata={onRemoveMetadata}
+        onSplitPages={onSplitPages}
+      />
 
       <div className="w-px h-5 bg-gray-300 dark:bg-gray-600 mx-1" />
 
@@ -189,6 +199,69 @@ export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportText, on
             <span className="text-xs text-gray-400 dark:text-gray-500 whitespace-nowrap">No results</span>
           )}
         </>
+      )}
+    </div>
+  )
+}
+
+function ToolsMenu({ hasDoc, onMerge, onExportPng, onExportText, onFlatten, onWatermark, onImagesToPdf, onRemoveMetadata, onSplitPages }: {
+  hasDoc: boolean
+  onMerge: () => void
+  onExportPng: () => void
+  onExportText: () => void
+  onFlatten: () => void
+  onWatermark: () => void
+  onImagesToPdf: () => void
+  onRemoveMetadata: () => void
+  onSplitPages: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const close = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false) }
+    window.addEventListener('mousedown', close)
+    return () => window.removeEventListener('mousedown', close)
+  }, [open])
+
+  const item = (label: string, action: () => void, disabled = false) => (
+    <button
+      key={label}
+      onClick={() => { setOpen(false); action() }}
+      disabled={disabled}
+      className="w-full text-left px-3 py-1.5 text-xs hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
+    >
+      {label}
+    </button>
+  )
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        onClick={() => setOpen((v) => !v)}
+        className={`toolbar-btn ${open ? 'bg-blue-100 dark:bg-blue-900' : ''}`}
+        title="Tools menu"
+        aria-label="Tools"
+      >
+        Tools ▾
+      </button>
+      {open && (
+        <div className="absolute top-full left-0 mt-1 z-50 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded shadow-lg py-1 min-w-[180px]">
+          <div className="px-3 py-1 text-[10px] text-gray-400 uppercase tracking-wide">File</div>
+          {item('Merge PDFs…', onMerge)}
+          {item('Images → PDF…', onImagesToPdf)}
+          {item('Split pages…', onSplitPages, !hasDoc)}
+          <div className="border-t border-gray-200 dark:border-gray-700 my-1" />
+          <div className="px-3 py-1 text-[10px] text-gray-400 uppercase tracking-wide">Export</div>
+          {item('Export page as PNG', onExportPng, !hasDoc)}
+          {item('Export text (.txt)', onExportText, !hasDoc)}
+          <div className="border-t border-gray-200 dark:border-gray-700 my-1" />
+          <div className="px-3 py-1 text-[10px] text-gray-400 uppercase tracking-wide">Page content</div>
+          {item('Add watermark…', onWatermark, !hasDoc)}
+          {item('Flatten & Save As…', onFlatten, !hasDoc)}
+          {item('Remove metadata', onRemoveMetadata, !hasDoc)}
+        </div>
       )}
     </div>
   )

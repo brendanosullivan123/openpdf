@@ -1,4 +1,4 @@
-import { PDFDocument, degrees } from 'pdf-lib'
+import { PDFDocument, degrees, StandardFonts, rgb, PDFName, PDFNumber } from 'pdf-lib'
 
 export async function deletePage(bytes: Uint8Array, pageIndex: number): Promise<Uint8Array> {
   const doc = await PDFDocument.load(bytes)
@@ -25,6 +25,75 @@ export async function reorderPages(bytes: Uint8Array, newOrder: number[]): Promi
 export async function insertBlankPage(bytes: Uint8Array, afterPageIndex: number, widthPt: number, heightPt: number): Promise<Uint8Array> {
   const doc = await PDFDocument.load(bytes)
   doc.insertPage(afterPageIndex + 1, [widthPt, heightPt])
+  return doc.save()
+}
+
+// Split a PDF into a new PDF containing only the specified page indices (0-based)
+export async function extractPages(bytes: Uint8Array, pageIndices: number[]): Promise<Uint8Array> {
+  const srcDoc = await PDFDocument.load(bytes)
+  const destDoc = await PDFDocument.create()
+  const pages = await destDoc.copyPages(srcDoc, pageIndices)
+  pages.forEach((p: ReturnType<typeof srcDoc.getPage>) => destDoc.addPage(p))
+  return destDoc.save()
+}
+
+// Add a text watermark to every page
+export async function addTextWatermark(
+  bytes: Uint8Array,
+  text: string,
+  options: { opacity?: number; fontSize?: number; color?: string } = {}
+): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(bytes)
+  const font = await doc.embedFont(StandardFonts.HelveticaBold)
+  const opacity = options.opacity ?? 0.25
+  const fontSize = options.fontSize ?? 60
+  const hex = options.color ?? '#808080'
+  const h = hex.replace('#', '')
+  const color = rgb(parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255)
+
+  for (const page of doc.getPages()) {
+    const { width, height } = page.getSize()
+    const textWidth = font.widthOfTextAtSize(text, fontSize)
+    page.drawText(text, {
+      x: (width - textWidth) / 2,
+      y: (height - fontSize) / 2,
+      size: fontSize,
+      font,
+      color,
+      opacity,
+      rotate: degrees(45),
+    })
+  }
+  return doc.save()
+}
+
+// Create a PDF from a list of images (PNG/JPEG bytes)
+export async function imagesToPdf(imageList: { data: Uint8Array; mimeType: string }[]): Promise<Uint8Array> {
+  const doc = await PDFDocument.create()
+  for (const img of imageList) {
+    const embedded = img.mimeType === 'image/jpeg'
+      ? await doc.embedJpg(img.data)
+      : await doc.embedPng(img.data)
+    const page = doc.addPage([embedded.width, embedded.height])
+    page.drawImage(embedded, { x: 0, y: 0, width: embedded.width, height: embedded.height })
+  }
+  return doc.save()
+}
+
+// Remove document metadata (author, creator, producer, subject, keywords)
+export async function removeMetadata(bytes: Uint8Array): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(bytes)
+  doc.setAuthor('')
+  doc.setCreator('')
+  doc.setProducer('')
+  doc.setSubject('')
+  doc.setKeywords([])
+  doc.setTitle('')
+  // Remove XMP metadata stream if present
+  const catalog = doc.catalog
+  if (catalog.has(PDFName.of('Metadata'))) {
+    catalog.delete(PDFName.of('Metadata'))
+  }
   return doc.save()
 }
 
