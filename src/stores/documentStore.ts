@@ -6,6 +6,7 @@ import type { DocumentTab } from '@shared/types'
 
 interface DocMeta {
   pdfDoc: PDFDocumentProxy
+  rawBytes: Uint8Array
   zoom: number
   currentPage: number
 }
@@ -16,6 +17,7 @@ interface DocumentState {
   docs: Record<string, DocMeta>
 
   openFile: (filePath: string, fileName: string, data: Uint8Array) => Promise<void>
+  reloadFromBytes: (tabId: string, bytes: Uint8Array) => Promise<void>
   closeTab: (tabId: string) => void
   setActiveTab: (tabId: string) => void
   setZoom: (tabId: string, zoom: number) => void
@@ -25,6 +27,7 @@ interface DocumentState {
   activeDoc: () => PDFDocumentProxy | null
   activeMeta: () => DocMeta | null
   activeTabData: () => DocumentTab | null
+  activeBytes: () => Uint8Array | null
 }
 
 export const useDocumentStore = create<DocumentState>((set, get) => ({
@@ -34,11 +37,22 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
 
   openFile: async (filePath, fileName, data) => {
     const id = uuid()
-    const pdfDoc = await pdfjsLib.getDocument({ data }).promise
+    const pdfDoc = await pdfjsLib.getDocument({ data: data.slice() }).promise
     set((s) => ({
       tabs: [...s.tabs, { id, filePath, fileName, isDirty: false }],
       activeTabId: id,
-      docs: { ...s.docs, [id]: { pdfDoc, zoom: 1.0, currentPage: 1 } }
+      docs: { ...s.docs, [id]: { pdfDoc, rawBytes: data, zoom: 1.0, currentPage: 1 } }
+    }))
+  },
+
+  reloadFromBytes: async (tabId, bytes) => {
+    const { docs } = get()
+    const existing = docs[tabId]
+    if (!existing) return
+    existing.pdfDoc.destroy()
+    const pdfDoc = await pdfjsLib.getDocument({ data: bytes.slice() }).promise
+    set((s) => ({
+      docs: { ...s.docs, [tabId]: { ...s.docs[tabId], pdfDoc, rawBytes: bytes } }
     }))
   },
 
@@ -85,5 +99,10 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   activeTabData: () => {
     const { activeTabId, tabs } = get()
     return tabs.find((t) => t.id === activeTabId) ?? null
+  },
+
+  activeBytes: () => {
+    const { activeTabId, docs } = get()
+    return activeTabId ? (docs[activeTabId]?.rawBytes ?? null) : null
   }
 }))

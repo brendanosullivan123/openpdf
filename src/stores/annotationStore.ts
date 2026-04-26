@@ -28,6 +28,8 @@ interface AnnotationState {
   getAnnotations: (tabId: string) => Annotation[]
   getPageAnnotations: (tabId: string, pageIndex: number) => Annotation[]
   clearTab: (tabId: string) => void
+  removePageAnnotations: (tabId: string, pageIndex: number) => void
+  remapPageIndices: (tabId: string, newOrder: number[]) => void
 }
 
 const snapshot = (annotations: Record<string, Annotation>): Annotation[] =>
@@ -141,5 +143,29 @@ export const useAnnotationStore = create<AnnotationState>((set, get) => ({
     const rs = { ...redoStack }
     delete rs[tabId]
     set({ annotations: next, undoStack: us, redoStack: rs })
+  },
+
+  removePageAnnotations: (tabId, pageIndex) => {
+    const { annotations } = get()
+    const prev = annotations[tabId] ?? {}
+    const next: Record<string, Annotation> = {}
+    for (const [id, a] of Object.entries(prev)) {
+      if (a.pageIndex === pageIndex) continue
+      next[id] = a.pageIndex > pageIndex ? { ...a, pageIndex: a.pageIndex - 1 } : a
+    }
+    set({ annotations: { ...annotations, [tabId]: next }, undoStack: { ...get().undoStack, [tabId]: [] }, redoStack: { ...get().redoStack, [tabId]: [] } })
+  },
+
+  remapPageIndices: (tabId, newOrder) => {
+    // newOrder[newIndex] = oldIndex — so we need oldIndex → newIndex
+    const oldToNew = new Map(newOrder.map((oldIdx, newIdx) => [oldIdx, newIdx]))
+    const { annotations } = get()
+    const prev = annotations[tabId] ?? {}
+    const next: Record<string, Annotation> = {}
+    for (const [id, a] of Object.entries(prev)) {
+      const newIdx = oldToNew.get(a.pageIndex)
+      if (newIdx !== undefined) next[id] = { ...a, pageIndex: newIdx }
+    }
+    set({ annotations: { ...annotations, [tabId]: next }, undoStack: { ...get().undoStack, [tabId]: [] }, redoStack: { ...get().redoStack, [tabId]: [] } })
   }
 }))

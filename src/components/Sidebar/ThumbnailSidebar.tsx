@@ -1,17 +1,31 @@
 import { useEffect, useRef, useCallback, useState } from 'react'
 import type { PDFPageProxy } from 'pdfjs-dist'
 import { useDocumentStore } from '../../stores/documentStore'
+import { useAnnotationStore } from '../../stores/annotationStore'
+import { deletePage, rotatePage, reorderPages } from '../../utils/pdfPageOps'
 
-const THUMB_WIDTH = 160
 const THUMB_SCALE = 0.25
 
+interface CtxMenu { pageNum: number; x: number; y: number }
+
 export function ThumbnailSidebar() {
-  const { activeDoc, activeTabId, activeMeta } = useDocumentStore()
+  const { activeDoc, activeTabId, activeMeta, activeBytes, reloadFromBytes, markDirty } = useDocumentStore()
+  const { removePageAnnotations, remapPageIndices } = useAnnotationStore()
   const pdfDoc = activeDoc()
   const meta = activeMeta()
+  const tabId = activeTabId!
   const [numPages, setNumPages] = useState(0)
   const thumbRefs = useRef<(HTMLCanvasElement | null)[]>([])
   const renderedRef = useRef<Set<number>>(new Set())
+  const containerRef = useRef<HTMLDivElement>(null)
+
+  // Drag-to-reorder state
+  const [dragIndex, setDragIndex] = useState<number | null>(null)
+  const [dropIndex, setDropIndex] = useState<number | null>(null)
+
+  // Context menu state
+  const [ctxMenu, setCtxMenu] = useState<CtxMenu | null>(null)
+  const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     if (!pdfDoc) return
@@ -20,13 +34,20 @@ export function ThumbnailSidebar() {
     renderedRef.current.clear()
   }, [pdfDoc])
 
+  // Close context menu on outside click
+  useEffect(() => {
+    if (!ctxMenu) return
+    const close = () => setCtxMenu(null)
+    window.addEventListener('click', close)
+    return () => window.removeEventListener('click', close)
+  }, [ctxMenu])
+
   const renderThumb = useCallback(
     async (pageNum: number) => {
       if (!pdfDoc || renderedRef.current.has(pageNum)) return
       const canvas = thumbRefs.current[pageNum - 1]
       if (!canvas) return
       renderedRef.current.add(pageNum)
-
       const page: PDFPageProxy = await pdfDoc.getPage(pageNum)
       const viewport = page.getViewport({ scale: THUMB_SCALE })
       canvas.width = viewport.width
@@ -39,8 +60,6 @@ export function ThumbnailSidebar() {
     },
     [pdfDoc]
   )
-
-  const containerRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (!pdfDoc || numPages === 0) return
@@ -61,9 +80,58 @@ export function ThumbnailSidebar() {
   }, [pdfDoc, numPages, renderThumb])
 
   const scrollToPage = (pageNum: number) => {
-    // Tell the main viewer to jump to this page by scrolling its page element into view
     const viewerPage = document.querySelector(`[data-page="${pageNum}"]`) as HTMLElement | null
     viewerPage?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  // Page operations
+  const doDelete = async (pageNum: number) => {
+    const bytes = activeBytes()
+    if (!bytes || numPages <= 1) return
+    setBusy(true)
+    try {
+      const newBytes = await deletePage(bytes, pageNum - 1)
+      removePageAnnotations(tabId, pageNum - 1)
+      await reloadFromBytes(tabId, newBytes)
+      markDirty(tabId, true)
+    } finally {
+      setBusy(false)
+      setCtxMenu(null)
+    }
+  }
+
+  const doRotate = async (pageNum: number, delta: number) => {
+    const bytes = activeBytes()
+    if (!bytes) return
+    setBusy(true)
+    try {
+      const newBytes = await rotatePage(bytes, pageNum - 1, delta)
+      await reloadFromBytes(tabId, newBytes)
+      markDirty(tabId, true)
+    } finally {
+      setBusy(false)
+      setCtxMenu(null)
+    }
+  }
+
+  const doReorder = async (dragIdx: number, dropIdx: number) => {
+    const bytes = activeBytes()
+    if (!bytes || dragIdx === dropIdx) return
+    setBusy(true)
+    try {
+      // Build new page order: list of original indices in their new positions
+      const order = Array.from({ length: numPages }, (_, i) => i)
+      const [removed] = order.splice(dragIdx, 1)
+      order.splice(dropIdx > dragIdx ? dropIdx - 1 : dropIdx, 0, removed)
+      const newBytes = await reorderPages(bytes, order)
+      remapPageIndices(tabId, order)
+      await reloadFromBytes(tabId, newBytes)
+      markDirty(tabId, true)
+    } finally {
+      setBusy(false)
+      setDragIndex(null)
+      setDropIndex(null)
+    }
   }
 
   if (!pdfDoc || numPages === 0) {
@@ -73,29 +141,91 @@ export function ThumbnailSidebar() {
   const currentPage = meta?.currentPage ?? 1
 
   return (
-    <div ref={containerRef} className="flex flex-col items-center gap-2 py-2 px-1">
+    <div ref={containerRef} className="flex flex-col items-center gap-1 py-2 px-1 relative select-none">
+      {busy && (
+        <div className="absolute inset-0 flex items-center justify-center bg-white/70 dark:bg-gray-800/70 z-40">
+          <span className="text-xs text-gray-500">Working…</span>
+        </div>
+      )}
+
       {Array.from({ length: numPages }, (_, i) => i + 1).map((pageNum) => (
-        <div
-          key={pageNum}
-          data-page={pageNum}
-          onClick={() => scrollToPage(pageNum)}
-          className={`cursor-pointer rounded p-1 ${
-            pageNum === currentPage
-              ? 'ring-2 ring-blue-500 bg-blue-50 dark:bg-blue-900'
-              : 'hover:bg-gray-200 dark:hover:bg-gray-700'
-          }`}
-          title={`Page ${pageNum}`}
-        >
-          <canvas
-            ref={(el) => {
-              thumbRefs.current[pageNum - 1] = el
+        <div key={pageNum} className="w-full flex flex-col items-center">
+          {/* Drop indicator above this item */}
+          {dropIndex === pageNum - 1 && dragIndex !== pageNum - 1 && (
+            <div className="w-full h-0.5 bg-blue-500 rounded mb-0.5" />
+          )}
+
+          <div
+            data-page={pageNum}
+            draggable
+            onClick={() => !ctxMenu && scrollToPage(pageNum)}
+            onContextMenu={(e) => {
+              e.preventDefault()
+              setCtxMenu({ pageNum, x: e.clientX, y: e.clientY })
             }}
-            style={{ display: 'block', maxWidth: THUMB_WIDTH }}
-            className="bg-white shadow-sm"
-          />
-          <p className="text-center text-xs text-gray-500 mt-0.5">{pageNum}</p>
+            onDragStart={() => setDragIndex(pageNum - 1)}
+            onDragOver={(e) => {
+              e.preventDefault()
+              const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
+              const mid = rect.top + rect.height / 2
+              setDropIndex(e.clientY < mid ? pageNum - 1 : pageNum)
+            }}
+            onDrop={(e) => {
+              e.preventDefault()
+              if (dragIndex !== null && dropIndex !== null) doReorder(dragIndex, dropIndex)
+            }}
+            onDragEnd={() => { setDragIndex(null); setDropIndex(null) }}
+            className={`cursor-pointer rounded p-1 w-full flex flex-col items-center transition-opacity ${
+              pageNum === currentPage
+                ? 'ring-2 ring-blue-500 bg-blue-50 dark:bg-blue-900'
+                : 'hover:bg-gray-200 dark:hover:bg-gray-700'
+            } ${dragIndex === pageNum - 1 ? 'opacity-40' : ''}`}
+            title={`Page ${pageNum} — right-click for options`}
+          >
+            <canvas
+              ref={(el) => { thumbRefs.current[pageNum - 1] = el }}
+              style={{ display: 'block', maxWidth: 140 }}
+              className="bg-white shadow-sm"
+            />
+            <p className="text-center text-xs text-gray-500 mt-0.5">{pageNum}</p>
+          </div>
         </div>
       ))}
+
+      {/* Drop indicator at the very end */}
+      {dropIndex === numPages && dragIndex !== numPages - 1 && (
+        <div className="w-full h-0.5 bg-blue-500 rounded mt-0.5" />
+      )}
+
+      {/* Context menu */}
+      {ctxMenu && (
+        <div
+          className="fixed z-50 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded shadow-lg py-1 text-sm min-w-[160px]"
+          style={{ left: ctxMenu.x, top: ctxMenu.y }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <button
+            className="w-full text-left px-3 py-1.5 hover:bg-gray-100 dark:hover:bg-gray-700"
+            onClick={() => doRotate(ctxMenu.pageNum, 90)}
+          >
+            Rotate CW 90°
+          </button>
+          <button
+            className="w-full text-left px-3 py-1.5 hover:bg-gray-100 dark:hover:bg-gray-700"
+            onClick={() => doRotate(ctxMenu.pageNum, -90)}
+          >
+            Rotate CCW 90°
+          </button>
+          <div className="my-1 border-t border-gray-200 dark:border-gray-600" />
+          <button
+            className="w-full text-left px-3 py-1.5 hover:bg-red-50 dark:hover:bg-red-900/30 text-red-600 dark:text-red-400 disabled:opacity-40"
+            disabled={numPages <= 1}
+            onClick={() => doDelete(ctxMenu.pageNum)}
+          >
+            Delete Page
+          </button>
+        </div>
+      )}
     </div>
   )
 }

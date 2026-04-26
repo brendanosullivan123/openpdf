@@ -16,7 +16,7 @@ import { saveAnnotations } from './utils/pdfWriter'
 
 export default function App() {
   const { theme, toggleSidebar, selectedAnnotId, setSelectedAnnotId, searchVisible, setSearchVisible, setSearchMatches, setCurrentMatchIndex } = useUIStore()
-  const { openFile, activeDoc, closeTab, activeTabId, activeTabData, markDirty } = useDocumentStore()
+  const { openFile, activeDoc, closeTab, activeTabId, activeTabData, markDirty, activeBytes } = useDocumentStore()
   const { undo, redo, getAnnotations, deleteAnnotation, setActiveTool } = useAnnotationStore()
 
   const openFromPath = async (filePath: string) => {
@@ -43,11 +43,10 @@ export default function App() {
     if (!tabData) return
 
     const annotations = getAnnotations(activeTabId)
-    if (annotations.length === 0 && !saveAs) return
+    const bytes = activeBytes()
+    if (!bytes) return
 
-    const raw = await invoke<number[]>('read_file', { path: tabData.filePath! })
-    const originalData = new Uint8Array(raw)
-    const updatedBytes = await saveAnnotations(originalData, annotations)
+    const updatedBytes = await saveAnnotations(bytes, annotations)
 
     let savePath = saveAs ? null : tabData.filePath
     if (!savePath) {
