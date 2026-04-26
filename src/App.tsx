@@ -37,8 +37,11 @@ function parsePageRanges(input: string, numPages: number): { label: string; indi
 export default function App() {
   const { theme, toggleSidebar, selectedAnnotId, setSelectedAnnotId, searchVisible, setSearchVisible, setSearchMatches, setCurrentMatchIndex, resetViewRotation } = useUIStore()
   const { openFile, activeDoc, closeTab, closeAllTabs, activeTabId, activeTabData, markDirty, activeBytes, activeMeta, setZoom } = useDocumentStore()
-  const { undo, redo, getAnnotations, deleteAnnotation, setActiveTool } = useAnnotationStore()
+  const { undo, redo, getAnnotations, deleteAnnotation, setActiveTool, addAnnotation, updateAnnotation } = useAnnotationStore()
   const { getValues: getFormValues, clearTab: clearFormTab } = useFormStore()
+
+  // Annotation clipboard (copy/paste)
+  const annotClipboardRef = useRef<import('./shared/types').Annotation | null>(null)
 
   // Password prompt state
   const [pwdPending, setPwdPending] = useState<{ filePath: string; fileName: string; data: Uint8Array; wrong: boolean } | null>(null)
@@ -425,6 +428,31 @@ export default function App() {
       else if (mod && e.key === 's') { e.preventDefault(); handleSave(false) }
       if (mod && e.shiftKey && (e.key === 'Z' || e.key === 'z')) { e.preventDefault(); if (activeTabId) redo(activeTabId) }
       else if (mod && e.key === 'z') { e.preventDefault(); if (activeTabId) undo(activeTabId) }
+
+      // Copy/paste annotations
+      if (mod && e.key === 'c' && selectedAnnotId && activeTabId) {
+        e.preventDefault()
+        const annot = getAnnotations(activeTabId).find(a => a.id === selectedAnnotId)
+        if (annot) annotClipboardRef.current = annot
+      }
+      if (mod && e.key === 'v' && activeTabId) {
+        e.preventDefault()
+        const src = annotClipboardRef.current
+        if (!src) return
+        const OFFSET = 10
+        const newRects = src.rects.map(r => ({ ...r, x: r.x + OFFSET, y: r.y - OFFSET }))
+        const newAnnot = addAnnotation(activeTabId, src.type, src.pageIndex, newRects)
+        updateAnnotation(activeTabId, newAnnot.id, {
+          color: src.color, opacity: src.opacity, contents: src.contents,
+          inkStrokes: src.inkStrokes?.map(s => ({ ...s, points: [...s.points] })),
+          strokeWidth: src.strokeWidth,
+          lineStart: src.lineStart ? { ...src.lineStart, x: src.lineStart.x + OFFSET, y: src.lineStart.y - OFFSET } : undefined,
+          lineEnd: src.lineEnd ? { ...src.lineEnd, x: src.lineEnd.x + OFFSET, y: src.lineEnd.y - OFFSET } : undefined,
+          imageData: src.imageData, imageMimeType: src.imageMimeType, uri: src.uri
+        })
+        setSelectedAnnotId(newAnnot.id)
+        markDirty(activeTabId, true)
+      }
 
       // Zoom shortcuts
       if (activeTabId && mod && (e.key === '+' || e.key === '=' || e.key === 'Add')) {
