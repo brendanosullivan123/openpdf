@@ -1,10 +1,10 @@
 import { useEffect, useRef, useCallback, useState } from 'react'
 import type { PDFPageProxy } from 'pdfjs-dist'
 import { invoke } from '@tauri-apps/api/core'
-import { save } from '@tauri-apps/plugin-dialog'
+import { open, save } from '@tauri-apps/plugin-dialog'
 import { useDocumentStore } from '../../stores/documentStore'
 import { useAnnotationStore } from '../../stores/annotationStore'
-import { deletePage, rotatePage, reorderPages, insertBlankPage } from '../../utils/pdfPageOps'
+import { deletePage, rotatePage, reorderPages, insertBlankPage, insertPagesFrom } from '../../utils/pdfPageOps'
 
 const THUMB_SCALE = 0.25
 
@@ -150,6 +150,25 @@ export function ThumbnailSidebar() {
     }
   }
 
+  const doInsertFromPdf = async (afterPageNum: number) => {
+    const bytes = activeBytes()
+    if (!bytes) return
+    const result = await open({ multiple: false, filters: [{ name: 'PDF Files', extensions: ['pdf'] }] })
+    if (!result) return
+    const sourcePath = Array.isArray(result) ? result[0] : result
+    setBusy(true)
+    try {
+      const sourceRaw = await invoke<number[]>('read_file', { path: sourcePath })
+      const sourceBytes = new Uint8Array(sourceRaw)
+      const newBytes = await insertPagesFrom(bytes, sourceBytes, afterPageNum - 1)
+      await reloadFromBytes(tabId, newBytes)
+      markDirty(tabId, true)
+    } finally {
+      setBusy(false)
+      setCtxMenu(null)
+    }
+  }
+
   const doReorder = async (dragIdx: number, dropIdx: number) => {
     const bytes = activeBytes()
     if (!bytes || dragIdx === dropIdx) return
@@ -264,6 +283,12 @@ export function ThumbnailSidebar() {
             onClick={() => doInsertBlank(ctxMenu.pageNum)}
           >
             Insert Blank Page After
+          </button>
+          <button
+            className="w-full text-left px-3 py-1.5 hover:bg-gray-100 dark:hover:bg-gray-700"
+            onClick={() => doInsertFromPdf(ctxMenu.pageNum)}
+          >
+            Insert Pages From PDF…
           </button>
           <div className="my-1 border-t border-gray-200 dark:border-gray-600" />
           <button

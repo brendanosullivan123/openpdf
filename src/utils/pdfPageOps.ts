@@ -97,6 +97,23 @@ export async function removeMetadata(bytes: Uint8Array): Promise<Uint8Array> {
   return doc.save()
 }
 
+// Insert all pages from sourceBytes after afterPageIndex (0-based) in targetBytes
+export async function insertPagesFrom(targetBytes: Uint8Array, sourceBytes: Uint8Array, afterPageIndex: number): Promise<Uint8Array> {
+  const destDoc = await PDFDocument.create()
+  const targetDoc = await PDFDocument.load(targetBytes)
+  const sourceDoc = await PDFDocument.load(sourceBytes)
+  const tCount = targetDoc.getPageCount()
+  const sCount = sourceDoc.getPageCount()
+  const tAll = Array.from({ length: tCount }, (_, i) => i)
+  const sAll = Array.from({ length: sCount }, (_, i) => i)
+  const before = tAll.slice(0, afterPageIndex + 1)
+  const after = tAll.slice(afterPageIndex + 1)
+  if (before.length) { const pages = await destDoc.copyPages(targetDoc, before); pages.forEach((p) => destDoc.addPage(p)) }
+  if (sAll.length) { const pages = await destDoc.copyPages(sourceDoc, sAll); pages.forEach((p) => destDoc.addPage(p)) }
+  if (after.length) { const pages = await destDoc.copyPages(targetDoc, after); pages.forEach((p) => destDoc.addPage(p)) }
+  return destDoc.save()
+}
+
 export async function mergePdfs(bytesList: Uint8Array[]): Promise<Uint8Array> {
   const destDoc = await PDFDocument.create()
   for (const bytes of bytesList) {

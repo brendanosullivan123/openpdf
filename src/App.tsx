@@ -273,6 +273,24 @@ export default function App() {
     }
   })
 
+  // Auto-save every 60 seconds when document is dirty and has a file path
+  useEffect(() => {
+    const timer = setInterval(async () => {
+      const tabData = activeTabData()
+      if (!tabData?.isDirty || !tabData.filePath || !activeTabId) return
+      const bytes = activeBytes()
+      if (!bytes) return
+      const annotations = getAnnotations(activeTabId)
+      const formValues = getFormValues(activeTabId)
+      try {
+        const updated = await saveAnnotations(bytes, annotations, formValues)
+        const autoPath = tabData.filePath + '.autosave.pdf'
+        await invoke('write_file', { path: autoPath, data: Array.from(updated) })
+      } catch { /* silent; don't interrupt the user */ }
+    }, 60000)
+    return () => clearInterval(timer)
+  }, [activeTabId])
+
   // Open file passed via command-line (file association / CLI)
   useEffect(() => {
     invoke<string | null>('get_open_with_path').then((path) => {
