@@ -88,6 +88,28 @@ export default function App() {
     if (savePath) await invoke('write_file', { path: savePath, data: Array.from(bytes) })
   }
 
+  const handleExportAllPng = async () => {
+    if (!activeTabId) return
+    const pdfDoc = activeDoc()
+    if (!pdfDoc) return
+    const folderPath = await open({ directory: true, title: 'Select folder to save PNG files' })
+    if (!folderPath || typeof folderPath !== 'string') return
+    const pad = String(pdfDoc.numPages).length
+    for (let p = 1; p <= pdfDoc.numPages; p++) {
+      const page = await pdfDoc.getPage(p)
+      const viewport = page.getViewport({ scale: 2 })
+      const canvas = document.createElement('canvas')
+      canvas.width = viewport.width
+      canvas.height = viewport.height
+      await page.render({ canvasContext: canvas.getContext('2d')!, viewport }).promise
+      page.cleanup()
+      const base64 = canvas.toDataURL('image/png').split(',')[1]
+      const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
+      const fileName = `page-${String(p).padStart(pad, '0')}.png`
+      await invoke('write_file', { path: `${folderPath}/${fileName}`, data: Array.from(bytes) })
+    }
+  }
+
   const handleExportText = async () => {
     if (!activeTabId) return
     const pdfDoc = activeDoc()
@@ -417,7 +439,7 @@ export default function App() {
       className={`flex flex-col h-full bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 ${themeClass} ${theme === 'sepia' ? 'sepia-mode' : ''}`}
     >
       <TabBar onOpen={handleOpen} />
-      <Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} onWatermark={handleWatermark} onImagesToPdf={handleImagesToPdf} onRemoveMetadata={handleRemoveMetadata} onSplitPages={handleSplitPages} onResetForm={handleResetForm} onRemovePassword={handleRemovePassword} onFullscreen={handleFullscreen} />
+      <Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportAllPng={handleExportAllPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} onWatermark={handleWatermark} onImagesToPdf={handleImagesToPdf} onRemoveMetadata={handleRemoveMetadata} onSplitPages={handleSplitPages} onResetForm={handleResetForm} onRemovePassword={handleRemovePassword} onFullscreen={handleFullscreen} />
       {activeDoc() && <AnnotationToolbar />}
       <div className="flex flex-1 overflow-hidden">
         <Sidebar />

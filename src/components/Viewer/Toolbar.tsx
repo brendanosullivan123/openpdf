@@ -10,6 +10,7 @@ interface Props {
   onSave: () => void
   onMerge: () => void
   onExportPng: () => void
+  onExportAllPng: () => void
   onExportText: () => void
   onPrint: () => void
   onFullscreen: () => void
@@ -22,7 +23,7 @@ interface Props {
   onRemovePassword: () => void
 }
 
-export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportText, onPrint, onFullscreen, onFlatten, onWatermark, onImagesToPdf, onRemoveMetadata, onSplitPages, onResetForm, onRemovePassword }: Props) {
+export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportAllPng, onExportText, onPrint, onFullscreen, onFlatten, onWatermark, onImagesToPdf, onRemoveMetadata, onSplitPages, onResetForm, onRemovePassword }: Props) {
   const { activeTabId, activeMeta, activeDoc, setZoom } = useDocumentStore()
   const {
     searchVisible, searchQuery, setSearchVisible, setSearchQuery,
@@ -78,6 +79,7 @@ export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportText, on
         hasDoc={!!activeTabId}
         onMerge={onMerge}
         onExportPng={onExportPng}
+        onExportAllPng={onExportAllPng}
         onExportText={onExportText}
         onFlatten={onFlatten}
         onWatermark={onWatermark}
@@ -210,10 +212,11 @@ export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportText, on
   )
 }
 
-function ToolsMenu({ hasDoc, onMerge, onExportPng, onExportText, onFlatten, onWatermark, onImagesToPdf, onRemoveMetadata, onSplitPages, onResetForm, onRemovePassword }: {
+function ToolsMenu({ hasDoc, onMerge, onExportPng, onExportAllPng, onExportText, onFlatten, onWatermark, onImagesToPdf, onRemoveMetadata, onSplitPages, onResetForm, onRemovePassword }: {
   hasDoc: boolean
   onMerge: () => void
   onExportPng: () => void
+  onExportAllPng: () => void
   onExportText: () => void
   onFlatten: () => void
   onWatermark: () => void
@@ -263,6 +266,7 @@ function ToolsMenu({ hasDoc, onMerge, onExportPng, onExportText, onFlatten, onWa
           <div className="border-t border-gray-200 dark:border-gray-700 my-1" />
           <div className="px-3 py-1 text-[10px] text-gray-400 uppercase tracking-wide">Export</div>
           {item('Export page as PNG', onExportPng, !hasDoc)}
+          {item('Export all pages as PNG…', onExportAllPng, !hasDoc)}
           {item('Export text (.txt)', onExportText, !hasDoc)}
           <div className="border-t border-gray-200 dark:border-gray-700 my-1" />
           <div className="px-3 py-1 text-[10px] text-gray-400 uppercase tracking-wide">Page content</div>
