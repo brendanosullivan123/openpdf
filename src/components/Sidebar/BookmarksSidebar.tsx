@@ -8,14 +8,14 @@ interface OutlineItem {
 }
 
 export function BookmarksSidebar() {
-  const { activeDoc } = useDocumentStore()
+  const { activeDoc, activeTabId } = useDocumentStore()
   const [outline, setOutline] = useState<OutlineItem[]>([])
 
   useEffect(() => {
     const doc = activeDoc()
-    if (!doc) return
+    if (!doc) { setOutline([]); return }
     doc.getOutline().then((items) => setOutline((items as OutlineItem[]) ?? []))
-  }, [activeDoc()])
+  }, [activeTabId])
 
   if (outline.length === 0) {
     return <p className="text-xs text-gray-400 p-3">No bookmarks in this document</p>

@@ -43,7 +43,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     set((s) => ({
       tabs: [...s.tabs, { id, filePath, fileName, isDirty: false }],
       activeTabId: id,
-      docs: { ...s.docs, [id]: { pdfDoc, rawBytes: data, zoom: 1.0, currentPage: 1 } }
+      docs: { ...s.docs, [id]: { pdfDoc, rawBytes: data, zoom: -1, currentPage: 1 } }  // -1 = fit width
     }))
     return id
   },

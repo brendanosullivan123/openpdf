@@ -25,6 +25,7 @@ export function TabBar({ onOpen }: Props) {
           <button
             onClick={(e) => {
               e.stopPropagation()
+              if (tab.isDirty && !window.confirm(`"${tab.fileName}" has unsaved changes. Close anyway?`)) return
               closeTab(tab.id)
             }}
             className="ml-1 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 leading-none"
@@ -44,7 +45,11 @@ export function TabBar({ onOpen }: Props) {
       </button>
       {tabs.length > 1 && (
         <button
-          onClick={() => closeAllTabs()}
+          onClick={() => {
+            const dirtyCount = tabs.filter((t) => t.isDirty).length
+            if (dirtyCount > 0 && !window.confirm(`${dirtyCount} tab${dirtyCount > 1 ? 's have' : ' has'} unsaved changes. Close all anyway?`)) return
+            closeAllTabs()
+          }}
           className="ml-auto px-2 py-1.5 text-xs text-gray-400 hover:text-red-500 dark:hover:text-red-400 hover:bg-gray-200 dark:hover:bg-gray-700 shrink-0"
           aria-label="Close all tabs"
           title="Close all tabs"

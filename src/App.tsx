@@ -317,7 +317,13 @@ export default function App() {
       if (mod && e.key === 'o') { e.preventDefault(); handleOpen() }
       if (mod && e.key === 'p') { e.preventDefault(); handlePrint() }
       if (mod && e.key === 'l') { e.preventDefault(); handleFullscreen() }
-      if (mod && e.key === 'w') { e.preventDefault(); if (activeTabId) closeTab(activeTabId) }
+      if (mod && e.key === 'w') {
+        e.preventDefault()
+        if (!activeTabId) return
+        const tab = activeTabData()
+        if (tab?.isDirty && !window.confirm(`"${tab.fileName}" has unsaved changes. Close anyway?`)) return
+        closeTab(activeTabId)
+      }
       if (mod && e.key === '\\') { e.preventDefault(); toggleSidebar() }
       if (mod && e.shiftKey && (e.key === 'S' || e.key === 's')) { e.preventDefault(); handleSave(true) }
       else if (mod && e.key === 's') { e.preventDefault(); handleSave(false) }
