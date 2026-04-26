@@ -1,5 +1,7 @@
 import { useEffect, useRef, useCallback, useState } from 'react'
 import type { PDFPageProxy } from 'pdfjs-dist'
+import { invoke } from '@tauri-apps/api/core'
+import { save } from '@tauri-apps/plugin-dialog'
 import { useDocumentStore } from '../../stores/documentStore'
 import { useAnnotationStore } from '../../stores/annotationStore'
 import { deletePage, rotatePage, reorderPages, insertBlankPage } from '../../utils/pdfPageOps'
@@ -108,6 +110,23 @@ export function ThumbnailSidebar() {
       const newBytes = await rotatePage(bytes, pageNum - 1, delta)
       await reloadFromBytes(tabId, newBytes)
       markDirty(tabId, true)
+    } finally {
+      setBusy(false)
+      setCtxMenu(null)
+    }
+  }
+
+  const doExtractPage = async (pageNum: number) => {
+    const bytes = activeBytes()
+    if (!bytes) return
+    setBusy(true)
+    try {
+      const extracted = await reorderPages(bytes, [pageNum - 1])
+      const savePath = await save({
+        defaultPath: `page-${pageNum}.pdf`,
+        filters: [{ name: 'PDF Files', extensions: ['pdf'] }]
+      })
+      if (savePath) await invoke('write_file', { path: savePath, data: Array.from(extracted) })
     } finally {
       setBusy(false)
       setCtxMenu(null)
@@ -234,6 +253,12 @@ export function ThumbnailSidebar() {
             Rotate CCW 90°
           </button>
           <div className="my-1 border-t border-gray-200 dark:border-gray-600" />
+          <button
+            className="w-full text-left px-3 py-1.5 hover:bg-gray-100 dark:hover:bg-gray-700"
+            onClick={() => doExtractPage(ctxMenu.pageNum)}
+          >
+            Extract This Page…
+          </button>
           <button
             className="w-full text-left px-3 py-1.5 hover:bg-gray-100 dark:hover:bg-gray-700"
             onClick={() => doInsertBlank(ctxMenu.pageNum)}
