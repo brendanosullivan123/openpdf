@@ -1,40 +1,90 @@
+import { useState } from 'react'
 import { useDocumentStore } from '../../stores/documentStore'
 
 interface Props {
   onOpen: () => void
 }
 
+interface TabMenu { tabId: string; x: number; y: number }
+
 export function TabBar({ onOpen }: Props) {
   const { tabs, activeTabId, setActiveTab, closeTab, closeAllTabs } = useDocumentStore()
+  const [tabMenu, setTabMenu] = useState<TabMenu | null>(null)
+
+  const closeOthers = (keepId: string) => {
+    const others = tabs.filter((t) => t.id !== keepId)
+    const dirtyCount = others.filter((t) => t.isDirty).length
+    if (dirtyCount > 0 && !window.confirm(`${dirtyCount} other tab${dirtyCount > 1 ? 's have' : ' has'} unsaved changes. Close anyway?`)) return
+    others.forEach((t) => closeTab(t.id))
+  }
+
+  const closeToRight = (fromId: string) => {
+    const idx = tabs.findIndex((t) => t.id === fromId)
+    const right = tabs.slice(idx + 1)
+    const dirtyCount = right.filter((t) => t.isDirty).length
+    if (dirtyCount > 0 && !window.confirm(`${dirtyCount} tab${dirtyCount > 1 ? 's have' : ' has'} unsaved changes. Close anyway?`)) return
+    right.forEach((t) => closeTab(t.id))
+  }
 
   return (
-    <div className="flex items-center bg-gray-100 dark:bg-gray-800 border-b border-gray-300 dark:border-gray-700 min-h-[36px] overflow-x-auto shrink-0">
-      {tabs.map((tab) => (
-        <div
-          key={tab.id}
-          onClick={() => setActiveTab(tab.id)}
-          className={`flex items-center gap-1 px-3 py-1.5 text-sm cursor-pointer border-r border-gray-300 dark:border-gray-700 whitespace-nowrap max-w-[200px] shrink-0 relative ${
-            tab.id === activeTabId
-              ? 'bg-white dark:bg-gray-900 font-medium border-t-2 border-t-blue-500'
-              : 'hover:bg-gray-200 dark:hover:bg-gray-700 border-t-2 border-t-transparent'
-          }`}
-          title={tab.fileName}
-        >
-          {tab.isDirty && <span className="text-amber-500 mr-0.5 leading-none">●</span>}
-          <span className="truncate">{tab.fileName}</span>
-          <button
-            onClick={(e) => {
-              e.stopPropagation()
-              if (tab.isDirty && !window.confirm(`"${tab.fileName}" has unsaved changes. Close anyway?`)) return
-              closeTab(tab.id)
-            }}
-            className="ml-1 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 leading-none"
-            aria-label={`Close ${tab.fileName}`}
+    <div
+      className="flex items-center bg-gray-100 dark:bg-gray-800 border-b border-gray-300 dark:border-gray-700 min-h-[36px] overflow-x-auto shrink-0"
+      onClick={() => setTabMenu(null)}
+    >
+      {tabs.map((tab) => {
+        const tabIdx = tabs.findIndex((t) => t.id === tab.id)
+        return (
+          <div
+            key={tab.id}
+            onClick={() => { setActiveTab(tab.id); setTabMenu(null) }}
+            onContextMenu={(e) => { e.preventDefault(); setTabMenu({ tabId: tab.id, x: e.clientX, y: e.clientY }) }}
+            className={`flex items-center gap-1 px-3 py-1.5 text-sm cursor-pointer border-r border-gray-300 dark:border-gray-700 whitespace-nowrap max-w-[200px] shrink-0 relative ${
+              tab.id === activeTabId
+                ? 'bg-white dark:bg-gray-900 font-medium border-t-2 border-t-blue-500'
+                : 'hover:bg-gray-200 dark:hover:bg-gray-700 border-t-2 border-t-transparent'
+            }`}
+            title={tab.fileName}
           >
-            ×
-          </button>
-        </div>
-      ))}
+            {tab.isDirty && <span className="text-amber-500 mr-0.5 leading-none">●</span>}
+            <span className="truncate">{tab.fileName}</span>
+            <button
+              onClick={(e) => {
+                e.stopPropagation()
+                if (tab.isDirty && !window.confirm(`"${tab.fileName}" has unsaved changes. Close anyway?`)) return
+                closeTab(tab.id)
+              }}
+              className="ml-1 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 leading-none"
+              aria-label={`Close ${tab.fileName}`}
+            >
+              ×
+            </button>
+
+            {/* Tab context menu */}
+            {tabMenu?.tabId === tab.id && (
+              <div
+                className="fixed z-50 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded shadow-lg py-1 min-w-[160px]"
+                style={{ left: tabMenu.x, top: tabMenu.y }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                {[
+                  { label: 'Close tab', action: () => { if (tab.isDirty && !window.confirm(`"${tab.fileName}" has unsaved changes. Close anyway?`)) return; closeTab(tab.id) } },
+                  { label: 'Close others', action: () => closeOthers(tab.id), disabled: tabs.length <= 1 },
+                  { label: 'Close to the right', action: () => closeToRight(tab.id), disabled: tabIdx >= tabs.length - 1 },
+                ].map(({ label, action, disabled }) => (
+                  <button
+                    key={label}
+                    onClick={() => { setTabMenu(null); action() }}
+                    disabled={disabled}
+                    className="w-full text-left px-3 py-1.5 text-xs hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )
+      })}
       <button
         onClick={onOpen}
         className="px-3 py-1.5 text-sm text-gray-500 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-200 dark:hover:bg-gray-700"
