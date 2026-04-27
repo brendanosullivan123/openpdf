@@ -11,7 +11,11 @@ const THUMB_SCALE = 0.25
 
 interface CtxMenu { pageNum: number; x: number; y: number }
 
-export function ThumbnailSidebar() {
+interface Props {
+  onOcrPage?: (pageNum: number) => void
+}
+
+export function ThumbnailSidebar({ onOcrPage }: Props) {
   const { activeDoc, activeTabId, activeMeta, activeBytes, reloadFromBytes, markDirty } = useDocumentStore()
   const { removePageAnnotations, remapPageIndices } = useAnnotationStore()
   const { viewMode } = useUIStore()
@@ -357,6 +361,17 @@ export function ThumbnailSidebar() {
           >
             Insert Pages From PDF…
           </button>
+          {onOcrPage && (
+            <>
+              <div className="my-1 border-t border-gray-200 dark:border-gray-600" />
+              <button
+                className="w-full text-left px-3 py-1.5 hover:bg-gray-100 dark:hover:bg-gray-700"
+                onClick={() => { onOcrPage(ctxMenu.pageNum); setCtxMenu(null) }}
+              >
+                OCR Preview for this page…
+              </button>
+            </>
+          )}
           <div className="my-1 border-t border-gray-200 dark:border-gray-600" />
           <button
             className="w-full text-left px-3 py-1.5 hover:bg-red-50 dark:hover:bg-red-900/30 text-red-600 dark:text-red-400 disabled:opacity-40"

@@ -29,6 +29,55 @@ export async function detectScannedPages(pdfDoc: PDFDocumentProxy): Promise<numb
   return scanned
 }
 
+export interface OcrWord {
+  text: string
+  confidence: number
+  lineText: string
+}
+
+export interface OcrPreviewResult {
+  canvasDataUrl: string
+  words: OcrWord[]
+  lines: Array<{ text: string; avgConfidence: number }>
+}
+
+export async function runOcrPreviewPage(
+  pdfDoc: PDFDocumentProxy,
+  pageIndex: number,
+  lang: string
+): Promise<OcrPreviewResult> {
+  const { createWorker } = await import('tesseract.js')
+  const worker = await createWorker(lang)
+  try {
+    const pdfPage = await pdfDoc.getPage(pageIndex + 1)
+    const canvas = await renderPageToCanvas(pdfPage, OCR_RENDER_SCALE)
+    const canvasDataUrl = canvas.toDataURL('image/png')
+    const result = await worker.recognize(canvas)
+
+    const words: OcrWord[] = []
+    const lines: Array<{ text: string; avgConfidence: number }> = []
+
+    for (const block of result.data.blocks ?? []) {
+      for (const para of block.paragraphs) {
+        for (const line of para.lines) {
+          const lineWords = line.words.filter(w => w.text.trim())
+          if (lineWords.length === 0) continue
+          const lineText = lineWords.map(w => w.text).join(' ')
+          const avgConf = lineWords.reduce((s, w) => s + w.confidence, 0) / lineWords.length
+          lines.push({ text: lineText, avgConfidence: avgConf })
+          for (const word of lineWords) {
+            words.push({ text: word.text, confidence: word.confidence, lineText })
+          }
+        }
+      }
+    }
+
+    return { canvasDataUrl, words, lines }
+  } finally {
+    await worker.terminate()
+  }
+}
+
 export interface OcrProgress {
   current: number
   total: number

@@ -7,7 +7,11 @@ import { NotesSidebar } from './NotesSidebar'
 import { AttachmentsSidebar } from './AttachmentsSidebar'
 import type { SidebarTab } from '@shared/types'
 
-export function Sidebar() {
+interface Props {
+  onOcrPage?: (pageNum: number) => void
+}
+
+export function Sidebar({ onOcrPage }: Props) {
   const { sidebarOpen, activeSidebarTab, setActiveSidebarTab } = useUIStore()
   const { activeTabId } = useDocumentStore()
   const { getAnnotations } = useAnnotationStore()
@@ -46,7 +50,7 @@ export function Sidebar() {
         ))}
       </div>
       <div className="flex-1 overflow-y-auto">
-        {activeSidebarTab === 'thumbnails' && <ThumbnailSidebar />}
+        {activeSidebarTab === 'thumbnails' && <ThumbnailSidebar onOcrPage={onOcrPage} />}
         {activeSidebarTab === 'notes' && <NotesSidebar />}
         {activeSidebarTab === 'bookmarks' && <BookmarksSidebar />}
         {activeSidebarTab === 'attachments' && <AttachmentsSidebar />}

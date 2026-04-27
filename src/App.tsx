@@ -22,6 +22,7 @@ import { saveAnnotations, flattenAndSave } from './utils/pdfWriter'
 import { mergePdfs, addTextWatermark, imagesToPdf, removeMetadata, extractPages, addHeaderFooter, resizePages, PAGE_SIZE_NAMES, sanitizePdf } from './utils/pdfPageOps'
 import { SanitizeModal, type SanitizeOptions } from './components/SanitizeModal'
 import { detectScannedPages, runOcr, type OcrProgress } from './utils/ocrUtils'
+import { OcrPagePreviewModal } from './components/OcrPagePreviewModal'
 
 function parsePageRanges(input: string, numPages: number): { label: string; indices: number[] }[] {
   const parts = input.split(',').map((s) => s.trim()).filter(Boolean)
@@ -53,6 +54,7 @@ export default function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [propertiesOpen, setPropertiesOpen] = useState(false)
   const [sanitizeOpen, setSanitizeOpen] = useState(false)
+  const [ocrPagePreview, setOcrPagePreview] = useState<number | null>(null)
 
   // OCR state
   const [ocrProgress, setOcrProgress] = useState<OcrProgress | null>(null)
@@ -411,6 +413,27 @@ export default function App() {
     }
   }
 
+  const handleOcrSinglePage = async (pageNum: number, lang: string) => {
+    const bytes = activeBytes()
+    const pdfDoc = activeDoc()
+    const tabId = activeTabId
+    if (!bytes || !pdfDoc || !tabId) return
+    setOcrPagePreview(null)
+    ocrCancelledRef.current = false
+    setOcrProgress({ current: 0, total: 1, status: `OCR page ${pageNum}…` })
+    try {
+      const result = await runOcr(bytes, pdfDoc, [pageNum - 1], setOcrProgress, ocrCancelledRef, lang)
+      setOcrProgress(null)
+      if (!ocrCancelledRef.current) {
+        await useDocumentStore.getState().reloadFromBytes(tabId, result)
+        markDirty(tabId, true)
+      }
+    } catch (e) {
+      setOcrProgress(null)
+      window.alert(`OCR failed: ${e}`)
+    }
+  }
+
   const handleExportFormData = async () => {
     if (!activeTabId) return
     const values = getFormValues(activeTabId)
@@ -712,7 +735,7 @@ export default function App() {
         {!presentationMode && (
           <>
             <div style={{ width: sidebarWidth, flexShrink: 0 }} className="overflow-hidden">
-              <Sidebar />
+              <Sidebar onOcrPage={(pageNum) => setOcrPagePreview(pageNum)} />
             </div>
             <div
               className="w-1 shrink-0 bg-gray-300 dark:bg-gray-600 hover:bg-blue-400 dark:hover:bg-blue-500 cursor-col-resize transition-colors"
@@ -741,6 +764,14 @@ export default function App() {
         <SanitizeModal
           onApply={handleSanitize}
           onCancel={() => setSanitizeOpen(false)}
+        />
+      )}
+      {ocrPagePreview !== null && activeDoc() && (
+        <OcrPagePreviewModal
+          pageNum={ocrPagePreview}
+          pdfDoc={activeDoc()!}
+          onApply={(lang) => handleOcrSinglePage(ocrPagePreview, lang)}
+          onCancel={() => setOcrPagePreview(null)}
         />
       )}
       {ocrSetup && (
