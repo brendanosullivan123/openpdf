@@ -341,6 +341,42 @@ export function PdfViewer() {
     return () => container.removeEventListener('wheel', onWheel)
   }, [tabId, activeMeta, setZoom])
 
+  // Pinch-to-zoom (touch devices)
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container) return
+    let lastDist = 0
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        const dx = e.touches[0].clientX - e.touches[1].clientX
+        const dy = e.touches[0].clientY - e.touches[1].clientY
+        lastDist = Math.hypot(dx, dy)
+      }
+    }
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length !== 2 || lastDist === 0) return
+      e.preventDefault()
+      const dx = e.touches[0].clientX - e.touches[1].clientX
+      const dy = e.touches[0].clientY - e.touches[1].clientY
+      const dist = Math.hypot(dx, dy)
+      const cur = activeMeta()?.zoom ?? 1.0
+      if (cur < 0) { lastDist = dist; return }
+      const factor = dist / lastDist
+      lastDist = dist
+      const next = parseFloat(Math.min(5, Math.max(0.1, cur * factor)).toFixed(2))
+      setZoom(tabId, next)
+    }
+    const onTouchEnd = () => { lastDist = 0 }
+    container.addEventListener('touchstart', onTouchStart, { passive: true })
+    container.addEventListener('touchmove', onTouchMove, { passive: false })
+    container.addEventListener('touchend', onTouchEnd, { passive: true })
+    return () => {
+      container.removeEventListener('touchstart', onTouchStart)
+      container.removeEventListener('touchmove', onTouchMove)
+      container.removeEventListener('touchend', onTouchEnd)
+    }
+  }, [tabId, activeMeta, setZoom])
+
   // Text search: rebuild match list when query or doc changes
   useEffect(() => {
     if (!pdfDoc || !searchVisible || !searchQuery.trim()) {
