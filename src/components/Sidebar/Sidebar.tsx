@@ -4,6 +4,7 @@ import { useAnnotationStore } from '../../stores/annotationStore'
 import { ThumbnailSidebar } from './ThumbnailSidebar'
 import { BookmarksSidebar } from './BookmarksSidebar'
 import { NotesSidebar } from './NotesSidebar'
+import { AttachmentsSidebar } from './AttachmentsSidebar'
 import type { SidebarTab } from '@shared/types'
 
 export function Sidebar() {
@@ -19,6 +20,7 @@ export function Sidebar() {
     { id: 'thumbnails', label: 'Pages' },
     { id: 'notes', label: 'Annotations', badge: annotCount > 0 ? annotCount : undefined },
     { id: 'bookmarks', label: 'Bookmarks' },
+    { id: 'attachments', label: 'Files' },
   ]
 
   return (
@@ -47,6 +49,7 @@ export function Sidebar() {
         {activeSidebarTab === 'thumbnails' && <ThumbnailSidebar />}
         {activeSidebarTab === 'notes' && <NotesSidebar />}
         {activeSidebarTab === 'bookmarks' && <BookmarksSidebar />}
+        {activeSidebarTab === 'attachments' && <AttachmentsSidebar />}
       </div>
     </aside>
   )
