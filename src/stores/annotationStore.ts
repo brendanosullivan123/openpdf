@@ -34,6 +34,7 @@ interface AnnotationState {
 
   getAnnotations: (tabId: string) => Annotation[]
   getPageAnnotations: (tabId: string, pageIndex: number) => Annotation[]
+  setAnnotations: (tabId: string, annotations: Annotation[]) => void
   clearTab: (tabId: string) => void
   removePageAnnotations: (tabId: string, pageIndex: number) => void
   remapPageIndices: (tabId: string, newOrder: number[]) => void
@@ -149,6 +150,12 @@ export const useAnnotationStore = create<AnnotationState>((set, get) => ({
 
   getPageAnnotations: (tabId, pageIndex) =>
     Object.values(get().annotations[tabId] ?? {}).filter((a) => a.pageIndex === pageIndex),
+
+  setAnnotations: (tabId, annotationList) => {
+    const byId: Record<string, Annotation> = {}
+    for (const a of annotationList) byId[a.id] = a
+    set((s) => ({ annotations: { ...s.annotations, [tabId]: byId } }))
+  },
 
   clearTab: (tabId) => {
     const { annotations, undoStack, redoStack } = get()

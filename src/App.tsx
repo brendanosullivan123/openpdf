@@ -23,6 +23,8 @@ import { mergePdfs, addTextWatermark, imagesToPdf, removeMetadata, extractPages,
 import { SanitizeModal, type SanitizeOptions } from './components/SanitizeModal'
 import { detectScannedPages, runOcr, type OcrProgress } from './utils/ocrUtils'
 import { OcrPagePreviewModal } from './components/OcrPagePreviewModal'
+import { RecoveryDialog } from './components/RecoveryDialog'
+import { saveRecovery, loadRecoveries, clearRecovery, clearAllRecoveries, type RecoveryEntry } from './utils/recoveryStore'
 
 function parsePageRanges(input: string, numPages: number): { label: string; indices: number[] }[] {
   const parts = input.split(',').map((s) => s.trim()).filter(Boolean)
@@ -55,6 +57,7 @@ export default function App() {
   const [propertiesOpen, setPropertiesOpen] = useState(false)
   const [sanitizeOpen, setSanitizeOpen] = useState(false)
   const [ocrPagePreview, setOcrPagePreview] = useState<number | null>(null)
+  const [recoveryEntries, setRecoveryEntries] = useState<RecoveryEntry[]>([])
 
   // OCR state
   const [ocrProgress, setOcrProgress] = useState<OcrProgress | null>(null)
@@ -188,6 +191,7 @@ export default function App() {
 
     await invoke('write_file', { path: savePath, data: Array.from(updatedBytes) })
     markDirty(activeTabId, false)
+    clearRecovery(activeTabId).catch(() => {})
   }
 
   const handlePrint = () => invoke('print_window')
@@ -276,6 +280,25 @@ export default function App() {
       filters: [{ name: 'PDF Files', extensions: ['pdf'] }]
     })
     if (savePath) await invoke('write_file', { path: savePath, data: Array.from(cleaned) })
+  }
+
+  const handleRestore = async (entry: RecoveryEntry) => {
+    setRecoveryEntries((prev) => prev.filter((e) => e.tabId !== entry.tabId))
+    const tabId = await openFile(null, entry.fileName, entry.bytes)
+    if (entry.annotationsJson) {
+      try {
+        const annotations = JSON.parse(entry.annotationsJson)
+        const { setAnnotations } = useAnnotationStore.getState()
+        setAnnotations(tabId, annotations)
+      } catch { /* skip bad annotation data */ }
+    }
+    markDirty(tabId, true)
+    clearRecovery(entry.tabId).catch(() => {})
+  }
+
+  const handleDismissRecovery = () => {
+    for (const entry of recoveryEntries) clearRecovery(entry.tabId).catch(() => {})
+    setRecoveryEntries([])
   }
 
   const handleSanitize = async (opts: SanitizeOptions) => {
@@ -543,6 +566,34 @@ export default function App() {
     return () => clearInterval(timer)
   }, [activeTabId])
 
+  // On startup: check IndexedDB for crash-recovery data
+  useEffect(() => {
+    loadRecoveries().then((entries) => {
+      if (entries.length > 0) setRecoveryEntries(entries)
+    }).catch(() => {})
+  }, [])
+
+  // Periodic IndexedDB crash-recovery snapshot (every 30 s) for all dirty tabs
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const { tabs, docs } = useDocumentStore.getState()
+      for (const tab of tabs) {
+        if (!tab.isDirty) continue
+        const meta = docs[tab.id]
+        if (!meta?.rawBytes) continue
+        const annotations = useAnnotationStore.getState().getAnnotations(tab.id)
+        saveRecovery({
+          tabId: tab.id,
+          fileName: tab.fileName,
+          bytes: meta.rawBytes,
+          annotationsJson: JSON.stringify(annotations),
+          savedAt: Date.now(),
+        }).catch(() => {})
+      }
+    }, 30000)
+    return () => clearInterval(timer)
+  }, [])
+
   // Open file passed via command-line (file association / CLI)
   useEffect(() => {
     invoke<string | null>('get_open_with_path').then((path) => {
@@ -594,6 +645,7 @@ export default function App() {
         if (!activeTabId) return
         const tab = activeTabData()
         if (tab?.isDirty && !window.confirm(`"${tab.fileName}" has unsaved changes. Close anyway?`)) return
+        clearRecovery(activeTabId).catch(() => {})
         closeTab(activeTabId)
       }
       if (mod && e.key === '\\') { e.preventDefault(); toggleSidebar() }
@@ -758,6 +810,13 @@ export default function App() {
         </main>
       </div>
       {!presentationMode && <StatusBar />}
+      {recoveryEntries.length > 0 && (
+        <RecoveryDialog
+          entries={recoveryEntries}
+          onRestore={handleRestore}
+          onDismiss={handleDismissRecovery}
+        />
+      )}
       {shortcutsOpen && <ShortcutsModal onClose={() => setShortcutsOpen(false)} />}
       {propertiesOpen && <DocumentPropertiesModal onClose={() => setPropertiesOpen(false)} />}
       {sanitizeOpen && (
