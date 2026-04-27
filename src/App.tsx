@@ -40,7 +40,7 @@ function parsePageRanges(input: string, numPages: number): { label: string; indi
 }
 
 export default function App() {
-  const { theme, toggleSidebar, selectedAnnotId, setSelectedAnnotId, searchVisible, setSearchVisible, setSearchMatches, setCurrentMatchIndex, resetViewRotation, presentationMode, togglePresentationMode, viewMode } = useUIStore()
+  const { theme, toggleSidebar, selectedAnnotId, setSelectedAnnotId, searchVisible, setSearchVisible, setSearchMatches, setCurrentMatchIndex, resetViewRotation, presentationMode, togglePresentationMode, viewMode, sidebarWidth, setSidebarWidth } = useUIStore()
   const { openFile, activeDoc, closeTab, closeAllTabs, activeTabId, activeTabData, markDirty, activeBytes, activeMeta, setZoom } = useDocumentStore()
   const { undo, redo, getAnnotations, deleteAnnotation, setActiveTool, addAnnotation, updateAnnotation } = useAnnotationStore()
   const { getValues: getFormValues, clearTab: clearFormTab } = useFormStore()
@@ -646,6 +646,22 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKey)
   }, [activeTabId, selectedAnnotId])
 
+  const startSidebarResize = (e: React.MouseEvent) => {
+    e.preventDefault()
+    const startX = e.clientX
+    const startW = sidebarWidth
+    const onMove = (ev: MouseEvent) => {
+      const newW = Math.min(500, Math.max(120, startW + ev.clientX - startX))
+      setSidebarWidth(newW)
+    }
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+    }
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
+  }
+
   const themeClass = theme === 'dark' ? 'dark' : ''
 
   return (
@@ -656,7 +672,18 @@ export default function App() {
       {!presentationMode && <Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportAllPng={handleExportAllPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} onWatermark={handleWatermark} onHeaderFooter={handleHeaderFooter} onImagesToPdf={handleImagesToPdf} onRemoveMetadata={handleRemoveMetadata} onSplitPages={handleSplitPages} onResetForm={handleResetForm} onRemovePassword={handleRemovePassword} onFullscreen={handleFullscreen} onExportAnnotations={handleExportAnnotations} onImportAnnotations={handleImportAnnotations} onShowShortcuts={() => setShortcutsOpen(true)} onOcr={handleOcr} onProperties={() => setPropertiesOpen(true)} onCompress={handleCompressPdf} onExportFormData={handleExportFormData} onImportFormData={handleImportFormData} />}
       {!presentationMode && activeDoc() && <AnnotationToolbar />}
       <div className="flex flex-1 overflow-hidden">
-        {!presentationMode && <Sidebar />}
+        {!presentationMode && (
+          <>
+            <div style={{ width: sidebarWidth, flexShrink: 0 }} className="overflow-hidden">
+              <Sidebar />
+            </div>
+            <div
+              className="w-1 shrink-0 bg-gray-300 dark:bg-gray-600 hover:bg-blue-400 dark:hover:bg-blue-500 cursor-col-resize transition-colors"
+              onMouseDown={startSidebarResize}
+              title="Drag to resize sidebar"
+            />
+          </>
+        )}
         <main className="flex-1 overflow-hidden relative">
           {activeDoc() ? <PdfViewer /> : <WelcomeScreen onOpen={handleOpen} onOpenPath={openFromPath} />}
           {presentationMode && (

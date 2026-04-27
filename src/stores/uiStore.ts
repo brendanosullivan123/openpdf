@@ -14,8 +14,11 @@ interface UIState {
   presentationMode: boolean
   viewMode: ViewMode
 
+  sidebarWidth: number
+
   setTheme: (theme: Theme) => void
   toggleSidebar: () => void
+  setSidebarWidth: (w: number) => void
   setActiveSidebarTab: (tab: SidebarTab) => void
   setSearchQuery: (q: string) => void
   setSearchVisible: (v: boolean) => void
@@ -31,6 +34,7 @@ interface UIState {
 export const useUIStore = create<UIState>((set) => ({
   theme: 'light',
   sidebarOpen: true,
+  sidebarWidth: 208,
   activeSidebarTab: 'thumbnails',
   searchQuery: '',
   searchVisible: false,
@@ -43,6 +47,7 @@ export const useUIStore = create<UIState>((set) => ({
 
   setTheme: (theme) => set({ theme }),
   toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
+  setSidebarWidth: (sidebarWidth) => set({ sidebarWidth }),
   setActiveSidebarTab: (tab) => set({ activeSidebarTab: tab }),
   setSearchQuery: (searchQuery) => set({ searchQuery }),
   setSearchVisible: (searchVisible) => set({ searchVisible }),

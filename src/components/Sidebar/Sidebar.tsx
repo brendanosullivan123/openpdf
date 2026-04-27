@@ -24,7 +24,7 @@ export function Sidebar() {
   ]
 
   return (
-    <aside className="flex flex-col w-52 shrink-0 border-r border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 overflow-hidden">
+    <aside className="flex flex-col w-full h-full border-r border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 overflow-hidden">
       <div className="flex border-b border-gray-300 dark:border-gray-700 shrink-0">
         {TABS.map((tab) => (
           <button
