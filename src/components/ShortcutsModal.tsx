@@ -43,6 +43,7 @@ const SECTIONS = [
       ['T', 'Text box'],
       ['D', 'Freehand draw'],
       ['R', 'Rectangle'],
+      ['E', 'Ellipse'],
       ['L', 'Line'],
       ['A', 'Arrow'],
       ['G', 'Signature'],

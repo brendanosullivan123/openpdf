@@ -105,6 +105,16 @@ function DrawingPreview({
           fill="none" stroke={color} strokeOpacity={opacity} strokeWidth={strokeWidth} />
       )
     }
+    if (tool === 'ellipse') {
+      const x = Math.min(s.x, e.x)
+      const y = Math.min(s.y, e.y)
+      const w = Math.abs(e.x - s.x)
+      const h = Math.abs(e.y - s.y)
+      return (
+        <ellipse cx={x + w / 2} cy={y + h / 2} rx={w / 2} ry={h / 2}
+          fill="none" stroke={color} strokeOpacity={opacity} strokeWidth={strokeWidth} />
+      )
+    }
     if (tool === 'line') {
       return (
         <line x1={s.x} y1={s.y} x2={e.x} y2={e.y}
@@ -172,7 +182,7 @@ export function PdfViewer() {
 
   const activeStrokeWidth = 2
 
-  const isDrawingTool = (t: string) => ['ink', 'rect', 'line', 'arrow', 'redact'].includes(t)
+  const isDrawingTool = (t: string) => ['ink', 'rect', 'ellipse', 'line', 'arrow', 'redact'].includes(t)
 
   const computeScale = useCallback(
     (size: PageSize): number => {
@@ -544,7 +554,7 @@ export function PdfViewer() {
           }])
           updateAnnotation(tabId, annot.id, { inkStrokes: allStrokes, strokeWidth: activeStrokeWidth })
         }
-      } else if (activeTool === 'rect' || activeTool === 'redact') {
+      } else if (activeTool === 'rect' || activeTool === 'ellipse' || activeTool === 'redact') {
         const x = Math.min(drawState.startPdfX, drawState.endPdfX)
         const y = Math.min(drawState.startPdfY, drawState.endPdfY)
         const w = Math.abs(drawState.endPdfX - drawState.startPdfX)

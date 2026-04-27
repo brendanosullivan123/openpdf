@@ -670,6 +670,7 @@ export default function App() {
         if (e.key === 't' || e.key === 'T') setActiveTool('freetext')
         if (e.key === 'd' || e.key === 'D') setActiveTool('ink')
         if (e.key === 'r' || e.key === 'R') setActiveTool('rect')
+        if (e.key === 'e' || e.key === 'E') setActiveTool('ellipse')
         if (e.key === 'l' || e.key === 'L') setActiveTool('line')
         if (e.key === 'a' || e.key === 'A') setActiveTool('arrow')
         if (e.key === 'g' || e.key === 'G') setActiveTool('signature')

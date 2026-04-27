@@ -79,6 +79,7 @@ function subtype(type: Annotation['type']): string {
     case 'freetext': return 'FreeText'
     case 'ink': return 'Ink'
     case 'rect': return 'Square'
+    case 'ellipse': return 'Circle'
     case 'line': return 'Line'
     case 'arrow': return 'Line'  // PDF 'Line' with LE arrow end
     case 'redact': return 'Square'
@@ -256,7 +257,22 @@ export async function saveAnnotations(
         break
       }
 
-      // ── Rectangle ────────────────────────────────────────────────────────
+      // ── Rectangle / Ellipse ──────────────────────────────────────────────
+      case 'ellipse': {
+        const rect = annot.rects[0]
+        if (!rect) break
+        pushAnnot(pdfDoc, page, [
+          ['Type', PDFName.of('Annot')],
+          ['Subtype', PDFName.of('Circle')],
+          ['Rect', rectEntry(pdfDoc, rect)],
+          ['C', colorArray],
+          ['CA', PDFNumber.of(annot.opacity)],
+          ['F', PDFNumber.of(4)],
+          ['BS', pdfDoc.context.obj({ Type: PDFName.of('Border'), S: PDFName.of('S'), W: PDFNumber.of(sw) })]
+        ])
+        break
+      }
+
       case 'rect':
       case 'redact': {
         const rect = annot.rects[0]
@@ -408,6 +424,12 @@ export async function flattenAndSave(
         const rect = annot.rects[0]
         if (!rect) break
         page.drawRectangle({ x: rect.x, y: rect.y, width: rect.w, height: rect.h, borderColor: color, borderWidth: sw, opacity: annot.opacity })
+        break
+      }
+      case 'ellipse': {
+        const rect = annot.rects[0]
+        if (!rect) break
+        page.drawEllipse({ x: rect.x + rect.w / 2, y: rect.y + rect.h / 2, xScale: rect.w / 2, yScale: rect.h / 2, borderColor: color, borderWidth: sw, opacity: annot.opacity })
         break
       }
       case 'line': {

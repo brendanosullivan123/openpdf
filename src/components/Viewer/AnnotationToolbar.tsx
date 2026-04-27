@@ -44,6 +44,7 @@ const TOOLS: { id: ToolType; emoji: string; title: string }[] = [
   { id: 'freetext',      emoji: 'T',  title: 'Text box (T)' },
   { id: 'ink',           emoji: '✏️', title: 'Freehand draw (D)' },
   { id: 'rect',          emoji: '▭',  title: 'Rectangle (R)' },
+  { id: 'ellipse',       emoji: '◯',  title: 'Ellipse (E)' },
   { id: 'line',          emoji: '╱',  title: 'Line (L)' },
   { id: 'arrow',         emoji: '→',  title: 'Arrow (A)' },
   { id: 'signature',     emoji: '✍️', title: 'Signature (G)' },

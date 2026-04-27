@@ -339,6 +339,19 @@ export function AnnotationLayer({ tabId, pageIndex, pageWidthPt, pageHeightPt, s
       case 'rect':
         el = <RectAnnotation annot={annot} pageHeightPt={pageHeightPt} scale={scale} />
         break
+      case 'ellipse': {
+        const r = annot.rects[0]
+        if (!r) return null
+        const { x, y, w, h } = pdfRectToSvg(r, pageHeightPt, scale)
+        const sw = annot.strokeWidth ?? 2
+        el = (
+          <ellipse
+            cx={x + w / 2} cy={y + h / 2} rx={w / 2} ry={h / 2}
+            fill="none" stroke={annot.color} strokeOpacity={annot.opacity} strokeWidth={sw}
+          />
+        )
+        break
+      }
       case 'redact': {
         const r = annot.rects[0]
         if (!r) return null
