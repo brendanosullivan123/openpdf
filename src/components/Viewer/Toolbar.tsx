@@ -32,9 +32,11 @@ interface Props {
   onImportFormData: () => void
   onResizePages: () => void
   onSanitize: () => void
+  onBatesNumbers: () => void
+  onExportRtf: () => void
 }
 
-export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportAllPng, onExportText, onPrint, onFullscreen, onFlatten, onWatermark, onHeaderFooter, onImagesToPdf, onRemoveMetadata, onSplitPages, onResetForm, onRemovePassword, onExportAnnotations, onImportAnnotations, onShowShortcuts, onOcr, onProperties, onCompress, onExportFormData, onImportFormData, onResizePages, onSanitize }: Props) {
+export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportAllPng, onExportText, onPrint, onFullscreen, onFlatten, onWatermark, onHeaderFooter, onImagesToPdf, onRemoveMetadata, onSplitPages, onResetForm, onRemovePassword, onExportAnnotations, onImportAnnotations, onShowShortcuts, onOcr, onProperties, onCompress, onExportFormData, onImportFormData, onResizePages, onSanitize, onBatesNumbers, onExportRtf }: Props) {
   const { activeTabId, activeMeta, activeDoc, setZoom } = useDocumentStore()
   const {
     searchVisible, searchQuery, setSearchVisible, setSearchQuery,
@@ -122,6 +124,8 @@ export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportAllPng, 
         onImportFormData={onImportFormData}
         onResizePages={onResizePages}
         onSanitize={onSanitize}
+        onBatesNumbers={onBatesNumbers}
+        onExportRtf={onExportRtf}
       />
 
       <div className="w-px h-5 bg-gray-300 dark:bg-gray-600 mx-1" />
@@ -289,7 +293,7 @@ export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportAllPng, 
   )
 }
 
-function ToolsMenu({ hasDoc, onMerge, onExportPng, onExportAllPng, onExportText, onFlatten, onWatermark, onHeaderFooter, onExportAnnotations, onImportAnnotations, onImagesToPdf, onRemoveMetadata, onSplitPages, onResetForm, onRemovePassword, onOcr, onProperties, onCompress, onExportFormData, onImportFormData, onResizePages, onSanitize }: {
+function ToolsMenu({ hasDoc, onMerge, onExportPng, onExportAllPng, onExportText, onFlatten, onWatermark, onHeaderFooter, onExportAnnotations, onImportAnnotations, onImagesToPdf, onRemoveMetadata, onSplitPages, onResetForm, onRemovePassword, onOcr, onProperties, onCompress, onExportFormData, onImportFormData, onResizePages, onSanitize, onBatesNumbers, onExportRtf }: {
   hasDoc: boolean
   onMerge: () => void
   onExportPng: () => void
@@ -312,6 +316,8 @@ function ToolsMenu({ hasDoc, onMerge, onExportPng, onExportAllPng, onExportText,
   onImportFormData: () => void
   onResizePages: () => void
   onSanitize: () => void
+  onBatesNumbers: () => void
+  onExportRtf: () => void
 }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -359,12 +365,14 @@ function ToolsMenu({ hasDoc, onMerge, onExportPng, onExportAllPng, onExportText,
           {item('Export page as PNG', onExportPng, !hasDoc)}
           {item('Export all pages as PNG…', onExportAllPng, !hasDoc)}
           {item('Export text (.txt)', onExportText, !hasDoc)}
+          {item('Export to Word (.rtf)…', onExportRtf, !hasDoc)}
           {item('Export annotations (.json)', onExportAnnotations, !hasDoc)}
           {item('Import annotations (.json)…', onImportAnnotations, !hasDoc)}
           <div className="border-t border-gray-200 dark:border-gray-700 my-1" />
           <div className="px-3 py-1 text-[10px] text-gray-400 uppercase tracking-wide">Page content</div>
           {item('Add watermark…', onWatermark, !hasDoc)}
           {item('Add header/footer…', onHeaderFooter, !hasDoc)}
+          {item('Add Bates numbers…', onBatesNumbers, !hasDoc)}
           {item('Flatten & Save As…', onFlatten, !hasDoc)}
           {item('Compress PDF (Save As…)', onCompress, !hasDoc)}
           {item('Remove metadata', onRemoveMetadata, !hasDoc)}

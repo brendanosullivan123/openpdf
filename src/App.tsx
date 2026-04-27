@@ -19,7 +19,8 @@ import { OcrProgressModal } from './components/OcrProgressModal'
 import { OcrSetupModal, type OcrPageMode } from './components/OcrSetupModal'
 import { DocumentPropertiesModal } from './components/DocumentPropertiesModal'
 import { saveAnnotations, flattenAndSave } from './utils/pdfWriter'
-import { mergePdfs, addTextWatermark, imagesToPdf, removeMetadata, extractPages, addHeaderFooter, resizePages, PAGE_SIZE_NAMES, sanitizePdf } from './utils/pdfPageOps'
+import { mergePdfs, addTextWatermark, imagesToPdf, removeMetadata, extractPages, addHeaderFooter, resizePages, PAGE_SIZE_NAMES, sanitizePdf, addBatesNumbers, type BatesPosition } from './utils/pdfPageOps'
+import { BatesModal } from './components/BatesModal'
 import { SanitizeModal, type SanitizeOptions } from './components/SanitizeModal'
 import { detectScannedPages, runOcr, type OcrProgress } from './utils/ocrUtils'
 import { OcrPagePreviewModal } from './components/OcrPagePreviewModal'
@@ -58,6 +59,7 @@ export default function App() {
   const [sanitizeOpen, setSanitizeOpen] = useState(false)
   const [ocrPagePreview, setOcrPagePreview] = useState<number | null>(null)
   const [recoveryEntries, setRecoveryEntries] = useState<RecoveryEntry[]>([])
+  const [batesOpen, setBatesOpen] = useState(false)
 
   // OCR state
   const [ocrProgress, setOcrProgress] = useState<OcrProgress | null>(null)
@@ -299,6 +301,47 @@ export default function App() {
   const handleDismissRecovery = () => {
     for (const entry of recoveryEntries) clearRecovery(entry.tabId).catch(() => {})
     setRecoveryEntries([])
+  }
+
+  const handleBatesApply = async (prefix: string, startNum: number, padDigits: number, position: BatesPosition, fontSize: number) => {
+    setBatesOpen(false)
+    const bytes = activeBytes()
+    const tabData = activeTabData()
+    if (!bytes) return
+    const result = await addBatesNumbers(bytes, prefix, startNum, padDigits, position, fontSize)
+    const savePath = await save({
+      defaultPath: tabData?.fileName.replace(/\.pdf$/i, '_bates.pdf') ?? 'bates.pdf',
+      filters: [{ name: 'PDF Files', extensions: ['pdf'] }]
+    })
+    if (savePath) await invoke('write_file', { path: savePath, data: Array.from(result) })
+  }
+
+  const handleExportRtf = async () => {
+    const pdfDoc = activeDoc()
+    const tabData = activeTabData()
+    if (!pdfDoc || !tabData) return
+    let rtf = '{\\rtf1\\ansi\\ansicpg1252{\\fonttbl\\f0\\froman\\fcharset0 Times New Roman;}\n'
+    for (let i = 1; i <= pdfDoc.numPages; i++) {
+      if (i > 1) rtf += '\\page\n'
+      rtf += `{\\b Page ${i}}\\par\n`
+      const page = await pdfDoc.getPage(i)
+      const content = await page.getTextContent()
+      const text = (content.items as Array<{ str?: string; hasEOL?: boolean }>)
+        .map((item) => {
+          const s = (item.str ?? '').replace(/\\/g, '\\\\').replace(/\{/g, '\\{').replace(/\}/g, '\\}')
+          return item.hasEOL ? s + '\\par\n' : s + ' '
+        })
+        .join('')
+      rtf += text + '\\par\n'
+      page.cleanup()
+    }
+    rtf += '}'
+    const bytes = new TextEncoder().encode(rtf)
+    const savePath = await save({
+      defaultPath: tabData.fileName.replace(/\.pdf$/i, '.rtf'),
+      filters: [{ name: 'Rich Text Format', extensions: ['rtf'] }]
+    })
+    if (savePath) await invoke('write_file', { path: savePath, data: Array.from(bytes) })
   }
 
   const handleSanitize = async (opts: SanitizeOptions) => {
@@ -781,7 +824,7 @@ export default function App() {
       className={`flex flex-col h-full bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 ${themeClass} ${theme === 'sepia' ? 'sepia-mode' : ''}`}
     >
       {!presentationMode && <TabBar onOpen={handleOpen} />}
-      {!presentationMode && <Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportAllPng={handleExportAllPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} onWatermark={handleWatermark} onHeaderFooter={handleHeaderFooter} onImagesToPdf={handleImagesToPdf} onRemoveMetadata={handleRemoveMetadata} onSplitPages={handleSplitPages} onResetForm={handleResetForm} onRemovePassword={handleRemovePassword} onFullscreen={handleFullscreen} onExportAnnotations={handleExportAnnotations} onImportAnnotations={handleImportAnnotations} onShowShortcuts={() => setShortcutsOpen(true)} onOcr={handleOcr} onProperties={() => setPropertiesOpen(true)} onCompress={handleCompressPdf} onExportFormData={handleExportFormData} onImportFormData={handleImportFormData} onResizePages={handleResizePages} onSanitize={() => setSanitizeOpen(true)} />}
+      {!presentationMode && <Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportAllPng={handleExportAllPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} onWatermark={handleWatermark} onHeaderFooter={handleHeaderFooter} onImagesToPdf={handleImagesToPdf} onRemoveMetadata={handleRemoveMetadata} onSplitPages={handleSplitPages} onResetForm={handleResetForm} onRemovePassword={handleRemovePassword} onFullscreen={handleFullscreen} onExportAnnotations={handleExportAnnotations} onImportAnnotations={handleImportAnnotations} onShowShortcuts={() => setShortcutsOpen(true)} onOcr={handleOcr} onProperties={() => setPropertiesOpen(true)} onCompress={handleCompressPdf} onExportFormData={handleExportFormData} onImportFormData={handleImportFormData} onResizePages={handleResizePages} onSanitize={() => setSanitizeOpen(true)} onBatesNumbers={() => setBatesOpen(true)} onExportRtf={handleExportRtf} />}
       {!presentationMode && activeDoc() && <AnnotationToolbar />}
       <div className="flex flex-1 overflow-hidden">
         {!presentationMode && (
@@ -810,6 +853,13 @@ export default function App() {
         </main>
       </div>
       {!presentationMode && <StatusBar />}
+      {batesOpen && activeDoc() && (
+        <BatesModal
+          totalPages={activeDoc()!.numPages}
+          onApply={handleBatesApply}
+          onCancel={() => setBatesOpen(false)}
+        />
+      )}
       {recoveryEntries.length > 0 && (
         <RecoveryDialog
           entries={recoveryEntries}

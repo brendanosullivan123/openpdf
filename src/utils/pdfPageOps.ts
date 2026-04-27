@@ -263,6 +263,37 @@ export async function addHeaderFooter(
   return doc.save()
 }
 
+export type BatesPosition = 'bottom-left' | 'bottom-center' | 'bottom-right' | 'top-left' | 'top-center' | 'top-right'
+
+export async function addBatesNumbers(
+  bytes: Uint8Array,
+  prefix: string,
+  startNum: number,
+  padDigits: number,
+  position: BatesPosition,
+  fontSize: number
+): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(bytes)
+  const font = await doc.embedFont(StandardFonts.Helvetica)
+  const margin = 24
+  const isTop = position.startsWith('top')
+  const align = position.includes('left') ? 'left' : position.includes('right') ? 'right' : 'center'
+
+  for (let i = 0; i < doc.getPageCount(); i++) {
+    const page = doc.getPage(i)
+    const { width, height } = page.getSize()
+    const label = prefix + String(startNum + i).padStart(padDigits, '0')
+    const textWidth = font.widthOfTextAtSize(label, fontSize)
+    let x: number
+    if (align === 'left') x = margin
+    else if (align === 'right') x = width - textWidth - margin
+    else x = (width - textWidth) / 2
+    const y = isTop ? height - margin - fontSize : margin
+    page.drawText(label, { x, y, size: fontSize, font, color: rgb(0, 0, 0) })
+  }
+  return doc.save()
+}
+
 export async function mergePdfs(bytesList: Uint8Array[]): Promise<Uint8Array> {
   const destDoc = await PDFDocument.create()
   for (const bytes of bytesList) {
