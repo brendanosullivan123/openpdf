@@ -15,6 +15,7 @@ interface UIState {
   viewMode: ViewMode
 
   sidebarWidth: number
+  layerRevision: number
 
   setTheme: (theme: Theme) => void
   toggleSidebar: () => void
@@ -29,6 +30,7 @@ interface UIState {
   resetViewRotation: () => void
   togglePresentationMode: () => void
   setViewMode: (mode: ViewMode) => void
+  bumpLayerRevision: () => void
 }
 
 export const useUIStore = create<UIState>((set) => ({
@@ -44,6 +46,7 @@ export const useUIStore = create<UIState>((set) => ({
   viewRotation: 0,
   presentationMode: false,
   viewMode: 'continuous',
+  layerRevision: 0,
 
   setTheme: (theme) => set({ theme }),
   toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
@@ -58,4 +61,5 @@ export const useUIStore = create<UIState>((set) => ({
   resetViewRotation: () => set({ viewRotation: 0 }),
   togglePresentationMode: () => set((s) => ({ presentationMode: !s.presentationMode })),
   setViewMode: (viewMode) => set({ viewMode }),
+  bumpLayerRevision: () => set((s) => ({ layerRevision: s.layerRevision + 1 })),
 }))

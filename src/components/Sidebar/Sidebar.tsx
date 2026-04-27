@@ -5,6 +5,7 @@ import { ThumbnailSidebar } from './ThumbnailSidebar'
 import { BookmarksSidebar } from './BookmarksSidebar'
 import { NotesSidebar } from './NotesSidebar'
 import { AttachmentsSidebar } from './AttachmentsSidebar'
+import { LayersSidebar } from './LayersSidebar'
 import type { SidebarTab } from '@shared/types'
 
 interface Props {
@@ -25,6 +26,7 @@ export function Sidebar({ onOcrPage }: Props) {
     { id: 'notes', label: 'Annotations', badge: annotCount > 0 ? annotCount : undefined },
     { id: 'bookmarks', label: 'Bookmarks' },
     { id: 'attachments', label: 'Files' },
+    { id: 'layers', label: 'Layers' },
   ]
 
   return (
@@ -54,6 +56,7 @@ export function Sidebar({ onOcrPage }: Props) {
         {activeSidebarTab === 'notes' && <NotesSidebar />}
         {activeSidebarTab === 'bookmarks' && <BookmarksSidebar />}
         {activeSidebarTab === 'attachments' && <AttachmentsSidebar />}
+        {activeSidebarTab === 'layers' && <LayersSidebar />}
       </div>
     </aside>
   )

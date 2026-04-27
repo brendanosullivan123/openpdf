@@ -4,6 +4,7 @@ import type { PDFPageProxy, PageViewport } from 'pdfjs-dist'
 import { useDocumentStore } from '../../stores/documentStore'
 import { useAnnotationStore } from '../../stores/annotationStore'
 import { useUIStore } from '../../stores/uiStore'
+import { getLayerConfig } from '../../utils/layerConfig'
 import { AnnotationLayer } from './AnnotationLayer'
 import { SearchHighlightLayer } from './SearchHighlightLayer'
 import { FormLayer } from './FormLayer'
@@ -158,7 +159,7 @@ function DrawingPreview({
 export function PdfViewer() {
   const { activeDoc, activeTabId, activeMeta, setZoom, setCurrentPage } = useDocumentStore()
   const { activeTool, activeColor, activeOpacity, addAnnotation, updateAnnotation, stampImageData } = useAnnotationStore()
-  const { searchQuery, searchVisible, searchMatches, currentMatchIndex, setSearchMatches, setCurrentMatchIndex, viewRotation, viewMode } = useUIStore()
+  const { searchQuery, searchVisible, searchMatches, currentMatchIndex, setSearchMatches, setCurrentMatchIndex, viewRotation, viewMode, layerRevision } = useUIStore()
   const pdfDoc = activeDoc()
   const meta = activeMeta()
   const tabId = activeTabId!
@@ -236,7 +237,12 @@ export function PdfViewer() {
       canvas.style.height = `${viewport.height / renderDpr}px`
 
       const ctx = canvas.getContext('2d')!
-      await page.render({ canvasContext: ctx, viewport }).promise
+      const layerCfg = getLayerConfig(tabId)
+      await page.render({
+        canvasContext: ctx,
+        viewport,
+        ...(layerCfg ? { optionalContentConfigPromise: Promise.resolve(layerCfg) } : {})
+      }).promise
 
       let textDiv = wrap.querySelector('.pdf-text-layer') as HTMLDivElement | null
       if (!textDiv) {
@@ -305,6 +311,17 @@ export function PdfViewer() {
       containerRef.current?.dispatchEvent(new Event('scroll'))
     }
   }, [zoom, numPages, viewMode, currentPage, renderPage])
+
+  // Re-render all pages when OCG layer visibility changes
+  useEffect(() => {
+    if (!pdfDoc || numPages === 0 || layerRevision === 0) return
+    renderingRef.current.clear()
+    if (viewMode === 'single') {
+      renderPage(currentPage)
+    } else {
+      containerRef.current?.dispatchEvent(new Event('scroll'))
+    }
+  }, [layerRevision, pdfDoc, numPages, viewMode, currentPage, renderPage])
 
   useEffect(() => {
     const container = containerRef.current
