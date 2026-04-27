@@ -133,6 +133,24 @@ export function ThumbnailSidebar() {
     }
   }
 
+  const doDuplicatePage = async (pageNum: number) => {
+    const bytes = activeBytes()
+    if (!bytes) return
+    setBusy(true)
+    try {
+      const { PDFDocument } = await import('pdf-lib')
+      const doc = await PDFDocument.load(bytes)
+      const [copied] = await doc.copyPages(doc, [pageNum - 1])
+      doc.insertPage(pageNum, copied)
+      const newBytes = await doc.save()
+      await reloadFromBytes(tabId, newBytes)
+      markDirty(tabId, true)
+    } finally {
+      setBusy(false)
+      setCtxMenu(null)
+    }
+  }
+
   const doInsertBlank = async (afterPageNum: number) => {
     const bytes = activeBytes()
     if (!bytes || !pdfDoc) return
@@ -272,6 +290,12 @@ export function ThumbnailSidebar() {
             Rotate CCW 90°
           </button>
           <div className="my-1 border-t border-gray-200 dark:border-gray-600" />
+          <button
+            className="w-full text-left px-3 py-1.5 hover:bg-gray-100 dark:hover:bg-gray-700"
+            onClick={() => doDuplicatePage(ctxMenu.pageNum)}
+          >
+            Duplicate Page
+          </button>
           <button
             className="w-full text-left px-3 py-1.5 hover:bg-gray-100 dark:hover:bg-gray-700"
             onClick={() => doExtractPage(ctxMenu.pageNum)}
