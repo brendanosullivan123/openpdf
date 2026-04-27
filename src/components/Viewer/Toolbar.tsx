@@ -30,9 +30,10 @@ interface Props {
   onCompress: () => void
   onExportFormData: () => void
   onImportFormData: () => void
+  onResizePages: () => void
 }
 
-export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportAllPng, onExportText, onPrint, onFullscreen, onFlatten, onWatermark, onHeaderFooter, onImagesToPdf, onRemoveMetadata, onSplitPages, onResetForm, onRemovePassword, onExportAnnotations, onImportAnnotations, onShowShortcuts, onOcr, onProperties, onCompress, onExportFormData, onImportFormData }: Props) {
+export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportAllPng, onExportText, onPrint, onFullscreen, onFlatten, onWatermark, onHeaderFooter, onImagesToPdf, onRemoveMetadata, onSplitPages, onResetForm, onRemovePassword, onExportAnnotations, onImportAnnotations, onShowShortcuts, onOcr, onProperties, onCompress, onExportFormData, onImportFormData, onResizePages }: Props) {
   const { activeTabId, activeMeta, activeDoc, setZoom } = useDocumentStore()
   const {
     searchVisible, searchQuery, setSearchVisible, setSearchQuery,
@@ -118,6 +119,7 @@ export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportAllPng, 
         onCompress={onCompress}
         onExportFormData={onExportFormData}
         onImportFormData={onImportFormData}
+        onResizePages={onResizePages}
       />
 
       <div className="w-px h-5 bg-gray-300 dark:bg-gray-600 mx-1" />
@@ -285,7 +287,7 @@ export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportAllPng, 
   )
 }
 
-function ToolsMenu({ hasDoc, onMerge, onExportPng, onExportAllPng, onExportText, onFlatten, onWatermark, onHeaderFooter, onExportAnnotations, onImportAnnotations, onImagesToPdf, onRemoveMetadata, onSplitPages, onResetForm, onRemovePassword, onOcr, onProperties, onCompress, onExportFormData, onImportFormData }: {
+function ToolsMenu({ hasDoc, onMerge, onExportPng, onExportAllPng, onExportText, onFlatten, onWatermark, onHeaderFooter, onExportAnnotations, onImportAnnotations, onImagesToPdf, onRemoveMetadata, onSplitPages, onResetForm, onRemovePassword, onOcr, onProperties, onCompress, onExportFormData, onImportFormData, onResizePages }: {
   hasDoc: boolean
   onMerge: () => void
   onExportPng: () => void
@@ -306,6 +308,7 @@ function ToolsMenu({ hasDoc, onMerge, onExportPng, onExportAllPng, onExportText,
   onCompress: () => void
   onExportFormData: () => void
   onImportFormData: () => void
+  onResizePages: () => void
 }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -347,6 +350,7 @@ function ToolsMenu({ hasDoc, onMerge, onExportPng, onExportAllPng, onExportText,
           {item('Merge PDFs…', onMerge)}
           {item('Images → PDF…', onImagesToPdf)}
           {item('Split pages…', onSplitPages, !hasDoc)}
+          {item('Resize pages to standard size…', onResizePages, !hasDoc)}
           <div className="border-t border-gray-200 dark:border-gray-700 my-1" />
           <div className="px-3 py-1 text-[10px] text-gray-400 uppercase tracking-wide">Export</div>
           {item('Export page as PNG', onExportPng, !hasDoc)}

@@ -1,5 +1,40 @@
 import { PDFDocument, degrees, StandardFonts, rgb, PDFName, PDFNumber, PDFString, PDFRef, PDFDict } from 'pdf-lib'
 
+const PAGE_SIZES: Record<string, [number, number]> = {
+  Letter: [612, 792],
+  A4: [595.28, 841.89],
+  Legal: [612, 1008],
+  A3: [841.89, 1190.55],
+  A5: [419.53, 595.28],
+  Tabloid: [792, 1224],
+}
+
+export const PAGE_SIZE_NAMES = Object.keys(PAGE_SIZES)
+
+export async function resizePages(bytes: Uint8Array, sizeName: string, keepAspect: boolean): Promise<Uint8Array> {
+  const [targetW, targetH] = PAGE_SIZES[sizeName] ?? PAGE_SIZES['Letter']
+  const doc = await PDFDocument.load(bytes)
+  for (const page of doc.getPages()) {
+    const { width, height } = page.getSize()
+    const isLandscape = width > height
+    const tw = isLandscape ? targetH : targetW
+    const th = isLandscape ? targetW : targetH
+    if (keepAspect) {
+      const scale = Math.min(tw / width, th / height)
+      const scaledW = width * scale
+      const scaledH = height * scale
+      const offX = (tw - scaledW) / 2
+      const offY = (th - scaledH) / 2
+      page.setMediaBox(0, 0, tw, th)
+      page.translateContent(offX, offY)
+      page.scaleContent(scale, scale)
+    } else {
+      page.setMediaBox(0, 0, tw, th)
+    }
+  }
+  return doc.save()
+}
+
 export async function cropPage(
   bytes: Uint8Array,
   pageIndex: number,

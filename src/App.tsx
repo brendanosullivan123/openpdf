@@ -19,7 +19,7 @@ import { OcrProgressModal } from './components/OcrProgressModal'
 import { OcrSetupModal, type OcrPageMode } from './components/OcrSetupModal'
 import { DocumentPropertiesModal } from './components/DocumentPropertiesModal'
 import { saveAnnotations, flattenAndSave } from './utils/pdfWriter'
-import { mergePdfs, addTextWatermark, imagesToPdf, removeMetadata, extractPages, addHeaderFooter } from './utils/pdfPageOps'
+import { mergePdfs, addTextWatermark, imagesToPdf, removeMetadata, extractPages, addHeaderFooter, resizePages, PAGE_SIZE_NAMES } from './utils/pdfPageOps'
 import { detectScannedPages, runOcr, type OcrProgress } from './utils/ocrUtils'
 
 function parsePageRanges(input: string, numPages: number): { label: string; indices: number[] }[] {
@@ -272,6 +272,27 @@ export default function App() {
       filters: [{ name: 'PDF Files', extensions: ['pdf'] }]
     })
     if (savePath) await invoke('write_file', { path: savePath, data: Array.from(cleaned) })
+  }
+
+  const handleResizePages = async () => {
+    const bytes = activeBytes()
+    const tabData = activeTabData()
+    if (!bytes || !activeTabId) return
+    const sizeList = PAGE_SIZE_NAMES.join(', ')
+    const sizeInput = window.prompt(`Resize all pages to standard size.\n\nAvailable sizes: ${sizeList}\n\nEnter size name:`, 'A4')
+    if (!sizeInput) return
+    const sizeName = sizeInput.trim()
+    if (!PAGE_SIZE_NAMES.includes(sizeName)) {
+      window.alert(`Unknown size "${sizeName}". Choose from: ${sizeList}`)
+      return
+    }
+    const keepAspect = window.confirm('Keep aspect ratio? (OK = fit page to size preserving ratio, Cancel = stretch to fill)')
+    const resized = await resizePages(bytes, sizeName, keepAspect)
+    const savePath = await save({
+      defaultPath: tabData?.fileName.replace(/\.pdf$/i, `_${sizeName}.pdf`) ?? `resized_${sizeName}.pdf`,
+      filters: [{ name: 'PDF Files', extensions: ['pdf'] }]
+    })
+    if (savePath) await invoke('write_file', { path: savePath, data: Array.from(resized) })
   }
 
   const handleSplitPages = async () => {
@@ -669,7 +690,7 @@ export default function App() {
       className={`flex flex-col h-full bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 ${themeClass} ${theme === 'sepia' ? 'sepia-mode' : ''}`}
     >
       {!presentationMode && <TabBar onOpen={handleOpen} />}
-      {!presentationMode && <Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportAllPng={handleExportAllPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} onWatermark={handleWatermark} onHeaderFooter={handleHeaderFooter} onImagesToPdf={handleImagesToPdf} onRemoveMetadata={handleRemoveMetadata} onSplitPages={handleSplitPages} onResetForm={handleResetForm} onRemovePassword={handleRemovePassword} onFullscreen={handleFullscreen} onExportAnnotations={handleExportAnnotations} onImportAnnotations={handleImportAnnotations} onShowShortcuts={() => setShortcutsOpen(true)} onOcr={handleOcr} onProperties={() => setPropertiesOpen(true)} onCompress={handleCompressPdf} onExportFormData={handleExportFormData} onImportFormData={handleImportFormData} />}
+      {!presentationMode && <Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportAllPng={handleExportAllPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} onWatermark={handleWatermark} onHeaderFooter={handleHeaderFooter} onImagesToPdf={handleImagesToPdf} onRemoveMetadata={handleRemoveMetadata} onSplitPages={handleSplitPages} onResetForm={handleResetForm} onRemovePassword={handleRemovePassword} onFullscreen={handleFullscreen} onExportAnnotations={handleExportAnnotations} onImportAnnotations={handleImportAnnotations} onShowShortcuts={() => setShortcutsOpen(true)} onOcr={handleOcr} onProperties={() => setPropertiesOpen(true)} onCompress={handleCompressPdf} onExportFormData={handleExportFormData} onImportFormData={handleImportFormData} onResizePages={handleResizePages} />}
       {!presentationMode && activeDoc() && <AnnotationToolbar />}
       <div className="flex flex-1 overflow-hidden">
         {!presentationMode && (
