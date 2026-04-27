@@ -1,0 +1,111 @@
+import type { PDFDocumentProxy } from 'pdfjs-dist'
+import { PDFDocument, StandardFonts } from 'pdf-lib'
+
+const OCR_RENDER_SCALE = 2
+
+async function renderPageToCanvas(pdfPage: Awaited<ReturnType<PDFDocumentProxy['getPage']>>, scale: number): Promise<HTMLCanvasElement> {
+  const viewport = pdfPage.getViewport({ scale })
+  const canvas = document.createElement('canvas')
+  canvas.width = viewport.width
+  canvas.height = viewport.height
+  await pdfPage.render({ canvasContext: canvas.getContext('2d')!, viewport }).promise
+  pdfPage.cleanup()
+  return canvas
+}
+
+// Returns 0-indexed page numbers that have less than 10 chars of extracted text.
+export async function detectScannedPages(pdfDoc: PDFDocumentProxy): Promise<number[]> {
+  const scanned: number[] = []
+  for (let i = 1; i <= pdfDoc.numPages; i++) {
+    const page = await pdfDoc.getPage(i)
+    const content = await page.getTextContent()
+    const text = (content.items as Array<{ str?: string }>)
+      .map((item) => item.str ?? '')
+      .join('')
+      .trim()
+    page.cleanup()
+    if (text.length < 10) scanned.push(i - 1)
+  }
+  return scanned
+}
+
+export interface OcrProgress {
+  current: number
+  total: number
+  status: string
+}
+
+// Run OCR on the given 0-indexed pages, embed an invisible text layer, return new PDF bytes.
+// Set cancelledRef.current = true to abort after the current page finishes.
+export async function runOcr(
+  bytes: Uint8Array,
+  pdfDoc: PDFDocumentProxy,
+  pageIndices: number[],
+  onProgress: (p: OcrProgress) => void,
+  cancelledRef: { current: boolean }
+): Promise<Uint8Array> {
+  const { createWorker } = await import('tesseract.js')
+
+  onProgress({ current: 0, total: pageIndices.length, status: 'Loading OCR engine…' })
+  const worker = await createWorker('eng')
+
+  try {
+    const libDoc = await PDFDocument.load(bytes)
+    const helvetica = await libDoc.embedFont(StandardFonts.Helvetica)
+    const libPages = libDoc.getPages()
+
+    for (let i = 0; i < pageIndices.length; i++) {
+      if (cancelledRef.current) break
+      const pageIndex = pageIndices[i]
+      onProgress({ current: i + 1, total: pageIndices.length, status: `OCR page ${i + 1} of ${pageIndices.length}…` })
+
+      const pdfPage = await pdfDoc.getPage(pageIndex + 1)
+      const canvas = await renderPageToCanvas(pdfPage, OCR_RENDER_SCALE)
+      const result = await worker.recognize(canvas)
+
+      const page = libPages[pageIndex]
+      if (!page) continue
+
+      const { width: pageW, height: pageH } = page.getSize()
+      const scaleX = pageW / canvas.width
+      const scaleY = pageH / canvas.height
+
+      // Flatten all words from the recognition tree
+      const words: Array<{ text: string; confidence: number; bbox: { x0: number; y0: number; x1: number; y1: number } }> = []
+      for (const block of result.data.blocks ?? []) {
+        for (const para of block.paragraphs) {
+          for (const line of para.lines) {
+            for (const word of line.words) {
+              if (word.text.trim() && word.confidence > 40) words.push(word)
+            }
+          }
+        }
+      }
+
+      // Draw invisible text (opacity 0) so it exists in the content stream for search/select
+      for (const word of words) {
+        const { bbox } = word
+        const x = bbox.x0 * scaleX
+        // In image coords y increases downward; in PDF it increases upward.
+        // bbox.y1 is the bottom of the word box in image pixels → maps to text baseline in PDF.
+        const y = pageH - bbox.y1 * scaleY
+        const fontSize = Math.max(4, (bbox.y1 - bbox.y0) * scaleY)
+        const text = word.text.replace(/[^\x20-\x7E]/g, '').trim()
+        if (!text) continue
+        try {
+          page.drawText(text, { x, y, size: fontSize, font: helvetica, opacity: 0 })
+        } catch {
+          // skip words that can't be drawn (e.g. font encoding issues)
+        }
+      }
+    }
+
+    if (!cancelledRef.current) {
+      onProgress({ current: pageIndices.length, total: pageIndices.length, status: 'Finalising PDF…' })
+    }
+
+    return libDoc.save()
+  } finally {
+    await worker.terminate()
+  }
+}

@@ -15,8 +15,10 @@ import { PdfViewer } from './components/Viewer/PdfViewer'
 import { StatusBar } from './components/StatusBar'
 import { WelcomeScreen } from './components/WelcomeScreen'
 import { ShortcutsModal } from './components/ShortcutsModal'
+import { OcrProgressModal } from './components/OcrProgressModal'
 import { saveAnnotations, flattenAndSave } from './utils/pdfWriter'
 import { mergePdfs, addTextWatermark, imagesToPdf, removeMetadata, extractPages, addHeaderFooter } from './utils/pdfPageOps'
+import { detectScannedPages, runOcr, type OcrProgress } from './utils/ocrUtils'
 
 function parsePageRanges(input: string, numPages: number): { label: string; indices: number[] }[] {
   const parts = input.split(',').map((s) => s.trim()).filter(Boolean)
@@ -46,6 +48,10 @@ export default function App() {
 
   // Keyboard shortcuts modal
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
+
+  // OCR state
+  const [ocrProgress, setOcrProgress] = useState<OcrProgress | null>(null)
+  const ocrCancelledRef = useRef(false)
 
   // Password prompt state
   const [pwdPending, setPwdPending] = useState<{ filePath: string; fileName: string; data: Uint8Array; wrong: boolean } | null>(null)
@@ -301,6 +307,50 @@ export default function App() {
     }
   }
 
+  const handleOcr = async () => {
+    if (!activeTabId) return
+    const pdfDoc = activeDoc()
+    const bytes = activeBytes()
+    const tabData = activeTabData()
+    if (!pdfDoc || !bytes || !tabData) return
+
+    const scanned = await detectScannedPages(pdfDoc)
+    const allPages = Array.from({ length: pdfDoc.numPages }, (_, i) => i)
+
+    let pageIndices: number[]
+    if (scanned.length > 0) {
+      const scannedOnly = window.confirm(
+        `Detected ${scanned.length} scanned page${scanned.length > 1 ? 's' : ''}.\n\nOK = OCR scanned pages only (${scanned.length})\nCancel = OCR all pages (${pdfDoc.numPages})`
+      )
+      pageIndices = scannedOnly ? scanned : allPages
+    } else {
+      const runAll = window.confirm(`No clearly scanned pages detected. Run OCR on all ${pdfDoc.numPages} pages anyway?`)
+      if (!runAll) return
+      pageIndices = allPages
+    }
+
+    ocrCancelledRef.current = false
+    setOcrProgress({ current: 0, total: pageIndices.length, status: 'Starting…' })
+
+    try {
+      const result = await runOcr(bytes, pdfDoc, pageIndices, setOcrProgress, ocrCancelledRef)
+      setOcrProgress(null)
+      if (ocrCancelledRef.current) return
+
+      const savePath = await save({
+        defaultPath: tabData.fileName.replace(/\.pdf$/i, '_ocr.pdf'),
+        filters: [{ name: 'PDF Files', extensions: ['pdf'] }]
+      })
+      if (savePath) {
+        await invoke('write_file', { path: savePath, data: Array.from(result) })
+        await openFile(savePath, savePath.replace(/\\/g, '/').split('/').pop()!, result)
+      }
+    } catch (e) {
+      setOcrProgress(null)
+      window.alert(`OCR failed: ${e}`)
+    }
+  }
+
   const handleResetForm = () => {
     if (activeTabId) clearFormTab(activeTabId)
   }
@@ -530,7 +580,7 @@ export default function App() {
       className={`flex flex-col h-full bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 ${themeClass} ${theme === 'sepia' ? 'sepia-mode' : ''}`}
     >
       <TabBar onOpen={handleOpen} />
-      <Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportAllPng={handleExportAllPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} onWatermark={handleWatermark} onHeaderFooter={handleHeaderFooter} onImagesToPdf={handleImagesToPdf} onRemoveMetadata={handleRemoveMetadata} onSplitPages={handleSplitPages} onResetForm={handleResetForm} onRemovePassword={handleRemovePassword} onFullscreen={handleFullscreen} onExportAnnotations={handleExportAnnotations} onImportAnnotations={handleImportAnnotations} onShowShortcuts={() => setShortcutsOpen(true)} />
+      <Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportAllPng={handleExportAllPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} onWatermark={handleWatermark} onHeaderFooter={handleHeaderFooter} onImagesToPdf={handleImagesToPdf} onRemoveMetadata={handleRemoveMetadata} onSplitPages={handleSplitPages} onResetForm={handleResetForm} onRemovePassword={handleRemovePassword} onFullscreen={handleFullscreen} onExportAnnotations={handleExportAnnotations} onImportAnnotations={handleImportAnnotations} onShowShortcuts={() => setShortcutsOpen(true)} onOcr={handleOcr} />
       {activeDoc() && <AnnotationToolbar />}
       <div className="flex flex-1 overflow-hidden">
         <Sidebar />
@@ -540,6 +590,12 @@ export default function App() {
       </div>
       <StatusBar />
       {shortcutsOpen && <ShortcutsModal onClose={() => setShortcutsOpen(false)} />}
+      {ocrProgress && (
+        <OcrProgressModal
+          progress={ocrProgress}
+          onCancel={() => { ocrCancelledRef.current = true; setOcrProgress(null) }}
+        />
+      )}
       {pwdPending && (
         <PasswordDialog
           fileName={pwdPending.fileName}

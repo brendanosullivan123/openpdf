@@ -19,5 +19,9 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true
+  },
+  // Tesseract.js loads its own web worker and wasm; pre-bundling it breaks the worker resolution
+  optimizeDeps: {
+    exclude: ['tesseract.js']
   }
 })
