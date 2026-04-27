@@ -1,4 +1,4 @@
-import { PDFDocument, degrees, StandardFonts, rgb, PDFName, PDFNumber } from 'pdf-lib'
+import { PDFDocument, degrees, StandardFonts, rgb, PDFName, PDFNumber, PDFString, PDFRef, PDFDict } from 'pdf-lib'
 
 export async function deletePage(bytes: Uint8Array, pageIndex: number): Promise<Uint8Array> {
   const doc = await PDFDocument.load(bytes)
@@ -157,4 +157,60 @@ export async function mergePdfs(bytesList: Uint8Array[]): Promise<Uint8Array> {
     pages.forEach((p: ReturnType<typeof srcDoc.getPage>) => destDoc.addPage(p))
   }
   return destDoc.save()
+}
+
+// Add a bookmark (outline entry) pointing to the given 0-indexed page.
+export async function addBookmark(bytes: Uint8Array, pageIndex: number, title: string): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(bytes)
+  const pages = doc.getPages()
+  const page = pages[pageIndex]
+  if (!page) throw new Error(`Page ${pageIndex + 1} not found`)
+
+  const catalog = doc.catalog
+
+  // Get or create the root Outlines dict
+  let outlinesRef: PDFRef
+  const existingOutlinesVal = catalog.get(PDFName.of('Outlines'))
+  let outlines: PDFDict
+
+  if (existingOutlinesVal instanceof PDFRef) {
+    outlinesRef = existingOutlinesVal
+    outlines = doc.context.lookup(outlinesRef, PDFDict)
+  } else if (existingOutlinesVal instanceof PDFDict) {
+    outlines = existingOutlinesVal
+    outlinesRef = doc.context.register(outlines)
+    catalog.set(PDFName.of('Outlines'), outlinesRef)
+  } else {
+    outlines = doc.context.obj({ Type: PDFName.of('Outlines'), Count: PDFNumber.of(0) }) as unknown as PDFDict
+    outlinesRef = doc.context.register(outlines)
+    catalog.set(PDFName.of('Outlines'), outlinesRef)
+  }
+
+  // Destination: [pageRef, /Fit] — fits the full page in the viewer
+  const dest = doc.context.obj([page.ref, PDFName.of('Fit')])
+
+  // Create the new outline item
+  const newItem = doc.context.obj({
+    Title: PDFString.of(title),
+    Dest: dest,
+    Parent: outlinesRef,
+  }) as unknown as PDFDict
+  const newItemRef = doc.context.register(newItem)
+
+  // Link as the last child of the root outlines
+  const lastVal = outlines.get(PDFName.of('Last'))
+  if (lastVal instanceof PDFRef) {
+    const lastItem = doc.context.lookup(lastVal, PDFDict)
+    lastItem.set(PDFName.of('Next'), newItemRef)
+    ;(newItem as unknown as PDFDict).set(PDFName.of('Prev'), lastVal)
+  } else {
+    outlines.set(PDFName.of('First'), newItemRef)
+  }
+  outlines.set(PDFName.of('Last'), newItemRef)
+
+  const countVal = outlines.get(PDFName.of('Count'))
+  const current = countVal instanceof PDFNumber ? countVal.asNumber() : 0
+  outlines.set(PDFName.of('Count'), PDFNumber.of(current + 1))
+
+  return doc.save()
 }

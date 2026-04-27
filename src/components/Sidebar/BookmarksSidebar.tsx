@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useDocumentStore } from '../../stores/documentStore'
+import { addBookmark } from '../../utils/pdfPageOps'
 
 interface OutlineItem {
   title: string
@@ -8,24 +9,59 @@ interface OutlineItem {
 }
 
 export function BookmarksSidebar() {
-  const { activeDoc, activeTabId } = useDocumentStore()
+  const { activeTabId, activeMeta, activeBytes, reloadFromBytes, markDirty } = useDocumentStore()
+  // Subscribe to the pdfDoc object itself so the outline refreshes after reloadFromBytes
+  const pdfDoc = useDocumentStore((s) => s.docs[s.activeTabId ?? '']?.pdfDoc ?? null)
   const [outline, setOutline] = useState<OutlineItem[]>([])
+  const [busy, setBusy] = useState(false)
 
   useEffect(() => {
-    const doc = activeDoc()
-    if (!doc) { setOutline([]); return }
-    doc.getOutline().then((items) => setOutline((items as OutlineItem[]) ?? []))
-  }, [activeTabId])
+    if (!pdfDoc) { setOutline([]); return }
+    pdfDoc.getOutline().then((items: OutlineItem[] | null) => setOutline(items ?? []))
+  }, [pdfDoc])
 
-  if (outline.length === 0) {
-    return <p className="text-xs text-gray-400 p-3">No bookmarks in this document</p>
+  const handleAddBookmark = async () => {
+    const bytes = activeBytes()
+    const meta = activeMeta()
+    if (!bytes || !meta || !activeTabId) return
+    const pageNum = meta.currentPage
+    const title = window.prompt(`Bookmark name for page ${pageNum}:`, `Page ${pageNum}`)
+    if (!title) return
+    setBusy(true)
+    try {
+      const newBytes = await addBookmark(bytes, pageNum - 1, title)
+      await reloadFromBytes(activeTabId, newBytes)
+      markDirty(activeTabId, true)
+    } catch (e) {
+      window.alert(`Failed to add bookmark: ${e}`)
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
-    <div className="py-1">
-      {outline.map((item, i) => (
-        <OutlineNode key={i} item={item} depth={0} />
-      ))}
+    <div className="flex flex-col h-full">
+      <div className="flex items-center justify-between px-2 py-1 border-b border-gray-200 dark:border-gray-700 shrink-0">
+        <span className="text-xs text-gray-500 dark:text-gray-400 font-medium">Bookmarks</span>
+        <button
+          onClick={handleAddBookmark}
+          disabled={busy || !activeTabId}
+          className="text-xs px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-900 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-800 disabled:opacity-40"
+          title="Add bookmark at current page"
+        >
+          + Add
+        </button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto py-1">
+        {outline.length === 0 ? (
+          <p className="text-xs text-gray-400 p-3">No bookmarks. Click "+ Add" to bookmark the current page.</p>
+        ) : (
+          outline.map((item, i) => (
+            <OutlineNode key={i} item={item} depth={0} />
+          ))
+        )}
+      </div>
     </div>
   )
 }
@@ -58,21 +94,18 @@ function OutlineNode({ item, depth }: { item: OutlineItem; depth: number }) {
       >
         {item.items?.length > 0 && (
           <button
-            onClick={(e) => {
-              e.stopPropagation()
-              setExpanded((x) => !x)
-            }}
+            onClick={(e) => { e.stopPropagation(); setExpanded((x) => !x) }}
             className="text-gray-400 w-3"
           >
             {expanded ? '▾' : '▸'}
           </button>
         )}
+        {!item.items?.length && <span className="w-3" />}
         <span className="truncate">{item.title}</span>
       </div>
-      {expanded &&
-        item.items?.map((child, i) => (
-          <OutlineNode key={i} item={child} depth={depth + 1} />
-        ))}
+      {expanded && item.items?.map((child, i) => (
+        <OutlineNode key={i} item={child} depth={depth + 1} />
+      ))}
     </>
   )
 }
