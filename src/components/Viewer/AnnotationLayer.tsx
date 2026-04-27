@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { invoke } from '@tauri-apps/api/core'
 import { useAnnotationStore } from '../../stores/annotationStore'
 import { useUIStore } from '../../stores/uiStore'
 import { AnnotationContextMenu } from './AnnotationContextMenu'
@@ -369,17 +370,22 @@ export function AnnotationLayer({ tabId, pageIndex, pageWidthPt, pageHeightPt, s
         break
       }
       case 'link': {
+        const handleLinkClick = (e: React.MouseEvent) => {
+          if (activeTool !== 'select') return
+          e.stopPropagation()
+          if (annot.uri) invoke('open_url', { url: annot.uri }).catch(() => {})
+        }
         el = <>
           {annot.rects.map((r, i) => {
             const { x, y, w, h } = pdfRectToSvg(r, pageHeightPt, scale)
             return (
-              <g key={i}>
-                <rect x={x} y={y} width={w} height={h} fill="#2563eb" fillOpacity={0.08} stroke="#2563eb" strokeWidth={0.5} />
+              <g key={i} style={{ cursor: activeTool === 'select' ? 'pointer' : undefined }} onClick={handleLinkClick}>
+                <rect x={x} y={y} width={w} height={h} fill="#2563eb" fillOpacity={isSelected ? 0.15 : 0.08} stroke="#2563eb" strokeWidth={0.5} />
                 <line x1={x} y1={y + h} x2={x + w} y2={y + h} stroke="#2563eb" strokeWidth={1} />
+                {annot.uri && <title>{annot.uri}</title>}
               </g>
             )
           })}
-          {isSelected && annot.uri && <title>{annot.uri}</title>}
         </>
         break
       }

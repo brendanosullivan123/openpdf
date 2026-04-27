@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
+use std::process::Command;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager, WebviewWindow};
@@ -83,6 +84,24 @@ async fn print_window(window: WebviewWindow) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn open_url(url: String) -> Result<(), String> {
+    // Only allow http/https URLs to prevent command injection
+    if !url.starts_with("http://") && !url.starts_with("https://") {
+        return Err("Only http/https URLs are supported".to_string());
+    }
+    #[cfg(target_os = "windows")]
+    Command::new("cmd")
+        .args(["/c", "start", "", &url])
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    #[cfg(target_os = "macos")]
+    Command::new("open").arg(&url).spawn().map_err(|e| e.to_string())?;
+    #[cfg(target_os = "linux")]
+    Command::new("xdg-open").arg(&url).spawn().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
 async fn get_open_with_path(app: AppHandle) -> Option<String> {
     let state = app.state::<Mutex<Option<String>>>();
     let guard = state.lock().unwrap();
@@ -106,6 +125,7 @@ pub fn run() {
             add_recent_file,
             print_window,
             get_open_with_path,
+            open_url,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
