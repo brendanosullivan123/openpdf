@@ -13,6 +13,7 @@ export interface DocumentTab {
 
 export type Theme = 'light' | 'dark' | 'sepia'
 export type SidebarTab = 'thumbnails' | 'bookmarks' | 'notes' | 'attachments'
+export type ViewMode = 'continuous' | 'single' | 'two-up'
 
 export interface AnnotRect {
   x: number  // PDF points from left edge

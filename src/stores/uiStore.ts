@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Theme, SidebarTab, SearchMatch } from '@shared/types'
+import type { Theme, SidebarTab, SearchMatch, ViewMode } from '@shared/types'
 
 interface UIState {
   theme: Theme
@@ -12,6 +12,7 @@ interface UIState {
   currentMatchIndex: number
   viewRotation: 0 | 90 | 180 | 270  // view-only rotation, does not modify PDF
   presentationMode: boolean
+  viewMode: ViewMode
 
   setTheme: (theme: Theme) => void
   toggleSidebar: () => void
@@ -24,6 +25,7 @@ interface UIState {
   rotateView: () => void
   resetViewRotation: () => void
   togglePresentationMode: () => void
+  setViewMode: (mode: ViewMode) => void
 }
 
 export const useUIStore = create<UIState>((set) => ({
@@ -37,6 +39,7 @@ export const useUIStore = create<UIState>((set) => ({
   currentMatchIndex: 0,
   viewRotation: 0,
   presentationMode: false,
+  viewMode: 'continuous',
 
   setTheme: (theme) => set({ theme }),
   toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
@@ -49,4 +52,5 @@ export const useUIStore = create<UIState>((set) => ({
   rotateView: () => set((s) => ({ viewRotation: ((s.viewRotation + 90) % 360) as 0 | 90 | 180 | 270 })),
   resetViewRotation: () => set({ viewRotation: 0 }),
   togglePresentationMode: () => set((s) => ({ presentationMode: !s.presentationMode })),
+  setViewMode: (viewMode) => set({ viewMode }),
 }))

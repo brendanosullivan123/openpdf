@@ -39,7 +39,7 @@ function parsePageRanges(input: string, numPages: number): { label: string; indi
 }
 
 export default function App() {
-  const { theme, toggleSidebar, selectedAnnotId, setSelectedAnnotId, searchVisible, setSearchVisible, setSearchMatches, setCurrentMatchIndex, resetViewRotation, presentationMode, togglePresentationMode } = useUIStore()
+  const { theme, toggleSidebar, selectedAnnotId, setSelectedAnnotId, searchVisible, setSearchVisible, setSearchMatches, setCurrentMatchIndex, resetViewRotation, presentationMode, togglePresentationMode, viewMode } = useUIStore()
   const { openFile, activeDoc, closeTab, closeAllTabs, activeTabId, activeTabData, markDirty, activeBytes, activeMeta, setZoom } = useDocumentStore()
   const { undo, redo, getAnnotations, deleteAnnotation, setActiveTool, addAnnotation, updateAnnotation } = useAnnotationStore()
   const { getValues: getFormValues, clearTab: clearFormTab } = useFormStore()
@@ -437,6 +437,10 @@ export default function App() {
   }
 
   const scrollToPage = (pageNum: number) => {
+    if (viewMode === 'single') {
+      if (activeTabId) useDocumentStore.getState().setCurrentPage(activeTabId, pageNum)
+      return
+    }
     const el = document.querySelector(`[data-page="${pageNum}"]`) as HTMLElement | null
     el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }

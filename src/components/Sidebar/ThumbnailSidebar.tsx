@@ -4,6 +4,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { open, save } from '@tauri-apps/plugin-dialog'
 import { useDocumentStore } from '../../stores/documentStore'
 import { useAnnotationStore } from '../../stores/annotationStore'
+import { useUIStore } from '../../stores/uiStore'
 import { deletePage, rotatePage, reorderPages, insertBlankPage, insertPagesFrom } from '../../utils/pdfPageOps'
 
 const THUMB_SCALE = 0.25
@@ -13,6 +14,7 @@ interface CtxMenu { pageNum: number; x: number; y: number }
 export function ThumbnailSidebar() {
   const { activeDoc, activeTabId, activeMeta, activeBytes, reloadFromBytes, markDirty } = useDocumentStore()
   const { removePageAnnotations, remapPageIndices } = useAnnotationStore()
+  const { viewMode } = useUIStore()
   const pdfDoc = activeDoc()
   const meta = activeMeta()
   const tabId = activeTabId!
@@ -82,6 +84,10 @@ export function ThumbnailSidebar() {
   }, [pdfDoc, numPages, renderThumb])
 
   const scrollToPage = (pageNum: number) => {
+    if (viewMode === 'single') {
+      if (activeTabId) useDocumentStore.getState().setCurrentPage(activeTabId, pageNum)
+      return
+    }
     const viewerPage = document.querySelector(`[data-page="${pageNum}"]`) as HTMLElement | null
     viewerPage?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }

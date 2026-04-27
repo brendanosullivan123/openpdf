@@ -148,7 +148,7 @@ function DrawingPreview({
 export function PdfViewer() {
   const { activeDoc, activeTabId, activeMeta, setZoom, setCurrentPage } = useDocumentStore()
   const { activeTool, activeColor, activeOpacity, addAnnotation, updateAnnotation, stampImageData } = useAnnotationStore()
-  const { searchQuery, searchVisible, searchMatches, currentMatchIndex, setSearchMatches, setCurrentMatchIndex, viewRotation } = useUIStore()
+  const { searchQuery, searchVisible, searchMatches, currentMatchIndex, setSearchMatches, setCurrentMatchIndex, viewRotation, viewMode } = useUIStore()
   const pdfDoc = activeDoc()
   const meta = activeMeta()
   const tabId = activeTabId!
@@ -254,7 +254,7 @@ export function PdfViewer() {
   )
 
   useEffect(() => {
-    if (!pdfDoc || numPages === 0) return
+    if (!pdfDoc || numPages === 0 || viewMode === 'single') return
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
@@ -268,7 +268,15 @@ export function PdfViewer() {
     )
     pageRefs.current.filter(Boolean).forEach((el) => observer.observe(el!))
     return () => observer.disconnect()
-  }, [pdfDoc, numPages, renderPage])
+  }, [pdfDoc, numPages, renderPage, viewMode])
+
+  // Single-page mode: render the current page whenever it changes
+  const currentPage = meta?.currentPage ?? 1
+  useEffect(() => {
+    if (viewMode !== 'single' || !pdfDoc || numPages === 0) return
+    renderingRef.current.clear()
+    renderPage(currentPage)
+  }, [viewMode, currentPage, pdfDoc, numPages, renderPage])
 
   useEffect(() => {
     if (numPages === 0) return
@@ -281,8 +289,12 @@ export function PdfViewer() {
       const tl = wrap.querySelector('.pdf-text-layer')
       if (tl) tl.innerHTML = ''
     })
-    containerRef.current?.dispatchEvent(new Event('scroll'))
-  }, [zoom, numPages])
+    if (viewMode === 'single') {
+      renderPage(currentPage)
+    } else {
+      containerRef.current?.dispatchEvent(new Event('scroll'))
+    }
+  }, [zoom, numPages, viewMode, currentPage, renderPage])
 
   useEffect(() => {
     const container = containerRef.current
@@ -751,6 +763,41 @@ export function PdfViewer() {
   const placeholderW = Math.round(baseSize.width * scale)
   const placeholderH = Math.round(baseSize.height * scale)
 
+  const renderPageDiv = (pageNum: number) => (
+    <div
+      key={pageNum}
+      ref={(el) => { pageRefs.current[pageNum - 1] = el }}
+      data-page={pageNum}
+      className="bg-white shadow-lg relative"
+      style={{ width: placeholderW, minHeight: placeholderH, userSelect: drawState ? 'none' : undefined }}
+    >
+      <div className="page-canvas-wrap" style={{ position: 'relative' }} />
+      {loadingPages.has(pageNum) && (
+        <div className="absolute inset-0 flex items-center justify-center bg-white/60 dark:bg-gray-900/60 z-30 pointer-events-none">
+          <svg className="animate-spin w-8 h-8 text-gray-400" viewBox="0 0 24 24" fill="none">
+            <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" strokeOpacity="0.25" />
+            <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+          </svg>
+        </div>
+      )}
+      <AnnotationLayer tabId={tabId} pageIndex={pageNum - 1} pageWidthPt={baseSize.width} pageHeightPt={baseSize.height} scale={scale} onAnnotEdit={handleAnnotEdit} />
+      <FormLayer tabId={tabId} pageIndex={pageNum - 1} pdfDoc={pdfDoc} pageHeightPt={baseSize.height} scale={scale} />
+      {searchVisible && searchMatches.length > 0 && (
+        <SearchHighlightLayer pageIndex={pageNum - 1} matches={searchMatches} currentMatchIndex={currentMatchIndex} pageWidthPt={baseSize.width} pageHeightPt={baseSize.height} scale={scale} />
+      )}
+      {drawState && drawState.pageIndex === pageNum - 1 && (
+        <DrawingPreview draw={drawState} tool={activeTool} color={activeColor} opacity={activeOpacity} strokeWidth={activeStrokeWidth} pageWidthPt={baseSize.width} pageHeightPt={baseSize.height} scale={scale} />
+      )}
+    </div>
+  )
+
+  const twoUpPairs: number[][] = []
+  if (viewMode === 'two-up') {
+    for (let i = 1; i <= numPages; i += 2) {
+      twoUpPairs.push(i + 1 <= numPages ? [i, i + 1] : [i])
+    }
+  }
+
   return (
     <>
       <div
@@ -758,67 +805,30 @@ export function PdfViewer() {
         className={`h-full overflow-auto bg-gray-400 dark:bg-gray-700 flex flex-col items-center py-4 gap-3${isDrawingTool(activeTool) ? ' drawing-mode' : ''}`}
         style={{ cursor: isDrawingTool(activeTool) ? 'crosshair' : undefined, transform: viewRotation ? `rotate(${viewRotation}deg)` : undefined, transformOrigin: 'center center' }}
       >
-        {Array.from({ length: numPages }, (_, i) => i + 1).map((pageNum) => (
-          <div
-            key={pageNum}
-            ref={(el) => { pageRefs.current[pageNum - 1] = el }}
-            data-page={pageNum}
-            className="bg-white shadow-lg relative"
-            style={{
-              width: placeholderW,
-              minHeight: placeholderH,
-              userSelect: drawState ? 'none' : undefined
-            }}
-          >
-            <div className="page-canvas-wrap" style={{ position: 'relative' }} />
-            {loadingPages.has(pageNum) && (
-              <div className="absolute inset-0 flex items-center justify-center bg-white/60 dark:bg-gray-900/60 z-30 pointer-events-none">
-                <svg className="animate-spin w-8 h-8 text-gray-400" viewBox="0 0 24 24" fill="none">
-                  <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" strokeOpacity="0.25" />
-                  <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-                </svg>
-              </div>
-            )}
-            <AnnotationLayer
-              tabId={tabId}
-              pageIndex={pageNum - 1}
-              pageWidthPt={baseSize.width}
-              pageHeightPt={baseSize.height}
-              scale={scale}
-              onAnnotEdit={handleAnnotEdit}
-            />
-            <FormLayer
-              tabId={tabId}
-              pageIndex={pageNum - 1}
-              pdfDoc={pdfDoc}
-              pageHeightPt={baseSize.height}
-              scale={scale}
-            />
-            {searchVisible && searchMatches.length > 0 && (
-              <SearchHighlightLayer
-                pageIndex={pageNum - 1}
-                matches={searchMatches}
-                currentMatchIndex={currentMatchIndex}
-                pageWidthPt={baseSize.width}
-                pageHeightPt={baseSize.height}
-                scale={scale}
-              />
-            )}
-            {/* Live drawing preview — only on the page being drawn */}
-            {drawState && drawState.pageIndex === pageNum - 1 && (
-              <DrawingPreview
-                draw={drawState}
-                tool={activeTool}
-                color={activeColor}
-                opacity={activeOpacity}
-                strokeWidth={activeStrokeWidth}
-                pageWidthPt={baseSize.width}
-                pageHeightPt={baseSize.height}
-                scale={scale}
-              />
-            )}
+        {viewMode === 'single' && (
+          <>
+            {renderPageDiv(currentPage)}
+            <div className="flex items-center gap-3 mt-1">
+              <button
+                onClick={() => setCurrentPage(tabId, Math.max(1, currentPage - 1))}
+                disabled={currentPage <= 1}
+                className="toolbar-btn text-gray-200 disabled:opacity-30"
+              >← Prev</button>
+              <span className="text-xs text-gray-300">{currentPage} / {numPages}</span>
+              <button
+                onClick={() => setCurrentPage(tabId, Math.min(numPages, currentPage + 1))}
+                disabled={currentPage >= numPages}
+                className="toolbar-btn text-gray-200 disabled:opacity-30"
+              >Next →</button>
+            </div>
+          </>
+        )}
+        {viewMode === 'two-up' && twoUpPairs.map((pair, pi) => (
+          <div key={pi} className="flex flex-row gap-3">
+            {pair.map(renderPageDiv)}
           </div>
         ))}
+        {viewMode === 'continuous' && Array.from({ length: numPages }, (_, i) => i + 1).map(renderPageDiv)}
       </div>
 
       {signatePending && (

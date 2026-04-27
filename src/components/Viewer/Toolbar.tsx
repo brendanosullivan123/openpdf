@@ -1,7 +1,7 @@
 import { useRef, useState, useEffect } from 'react'
 import { useDocumentStore } from '../../stores/documentStore'
 import { useUIStore } from '../../stores/uiStore'
-import type { Theme } from '@shared/types'
+import type { Theme, ViewMode } from '@shared/types'
 
 const ZOOM_PRESETS = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0]
 
@@ -37,7 +37,8 @@ export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportAllPng, 
   const {
     searchVisible, searchQuery, setSearchVisible, setSearchQuery,
     theme, setTheme, searchMatches, currentMatchIndex, setCurrentMatchIndex,
-    viewRotation, rotateView, resetViewRotation, presentationMode, togglePresentationMode
+    viewRotation, rotateView, resetViewRotation, presentationMode, togglePresentationMode,
+    viewMode, setViewMode
   } = useUIStore()
   const searchRef = useRef<HTMLInputElement>(null)
   const [pageInput, setPageInput] = useState('')
@@ -69,8 +70,12 @@ export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportAllPng, 
   const jumpToPage = (raw: string) => {
     const n = parseInt(raw)
     if (!isNaN(n) && n >= 1 && n <= numPages) {
-      const el = document.querySelector(`[data-page="${n}"]`) as HTMLElement | null
-      el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      if (viewMode === 'single') {
+        if (activeTabId) useDocumentStore.getState().setCurrentPage(activeTabId, n)
+      } else {
+        const el = document.querySelector(`[data-page="${n}"]`) as HTMLElement | null
+        el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }
     }
     setPageInput('')
   }
@@ -181,6 +186,22 @@ export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportAllPng, 
           aria-label="Reset rotation"
         >{viewRotation}°×</button>
       )}
+
+      <div className="w-px h-5 bg-gray-300 dark:bg-gray-600 mx-1" />
+
+      {/* View mode */}
+      <select
+        value={viewMode}
+        onChange={(e) => setViewMode(e.target.value as ViewMode)}
+        className="text-xs px-1 py-0.5 border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700"
+        title="Page layout"
+        aria-label="View mode"
+        disabled={!activeTabId}
+      >
+        <option value="continuous">≡ Continuous</option>
+        <option value="single">□ Single page</option>
+        <option value="two-up">□□ Two-up</option>
+      </select>
 
       <div className="w-px h-5 bg-gray-300 dark:bg-gray-600 mx-1" />
 
