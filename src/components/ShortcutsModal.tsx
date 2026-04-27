@@ -17,6 +17,8 @@ const SECTIONS = [
     title: 'View',
     shortcuts: [
       ['Ctrl+\\', 'Toggle sidebar'],
+      ['F4', 'Toggle sidebar'],
+      ['Ctrl+Shift+N', 'Go to page…'],
       ['Ctrl+F', 'Find in document'],
       ['F3 / Shift+F3', 'Next / previous match'],
       ['Ctrl+ / Ctrl−', 'Zoom in / out'],

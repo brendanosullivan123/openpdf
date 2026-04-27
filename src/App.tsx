@@ -499,6 +499,19 @@ export default function App() {
         closeTab(activeTabId)
       }
       if (mod && e.key === '\\') { e.preventDefault(); toggleSidebar() }
+      if (e.key === 'F4') { e.preventDefault(); toggleSidebar() }
+      if (mod && e.shiftKey && (e.key === 'N' || e.key === 'n')) {
+        e.preventDefault()
+        if (!activeTabId) return
+        const numPages = activeDoc()?.numPages ?? 0
+        const raw = window.prompt(`Go to page (1–${numPages}):`)
+        if (!raw) return
+        const n = parseInt(raw)
+        if (!isNaN(n) && n >= 1 && n <= numPages) {
+          const el = document.querySelector(`[data-page="${n}"]`) as HTMLElement | null
+          el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        }
+      }
       if (mod && e.shiftKey && (e.key === 'S' || e.key === 's')) { e.preventDefault(); handleSave(true) }
       else if (mod && e.key === 's') { e.preventDefault(); handleSave(false) }
       if (mod && e.shiftKey && (e.key === 'Z' || e.key === 'z')) { e.preventDefault(); if (activeTabId) redo(activeTabId) }
