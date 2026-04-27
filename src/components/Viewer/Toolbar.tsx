@@ -27,9 +27,10 @@ interface Props {
   onShowShortcuts: () => void
   onOcr: () => void
   onProperties: () => void
+  onCompress: () => void
 }
 
-export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportAllPng, onExportText, onPrint, onFullscreen, onFlatten, onWatermark, onHeaderFooter, onImagesToPdf, onRemoveMetadata, onSplitPages, onResetForm, onRemovePassword, onExportAnnotations, onImportAnnotations, onShowShortcuts, onOcr, onProperties }: Props) {
+export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportAllPng, onExportText, onPrint, onFullscreen, onFlatten, onWatermark, onHeaderFooter, onImagesToPdf, onRemoveMetadata, onSplitPages, onResetForm, onRemovePassword, onExportAnnotations, onImportAnnotations, onShowShortcuts, onOcr, onProperties, onCompress }: Props) {
   const { activeTabId, activeMeta, activeDoc, setZoom } = useDocumentStore()
   const {
     searchVisible, searchQuery, setSearchVisible, setSearchQuery,
@@ -107,6 +108,7 @@ export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportAllPng, 
         onRemovePassword={onRemovePassword}
         onOcr={onOcr}
         onProperties={onProperties}
+        onCompress={onCompress}
       />
 
       <div className="w-px h-5 bg-gray-300 dark:bg-gray-600 mx-1" />
@@ -258,7 +260,7 @@ export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportAllPng, 
   )
 }
 
-function ToolsMenu({ hasDoc, onMerge, onExportPng, onExportAllPng, onExportText, onFlatten, onWatermark, onHeaderFooter, onExportAnnotations, onImportAnnotations, onImagesToPdf, onRemoveMetadata, onSplitPages, onResetForm, onRemovePassword, onOcr, onProperties }: {
+function ToolsMenu({ hasDoc, onMerge, onExportPng, onExportAllPng, onExportText, onFlatten, onWatermark, onHeaderFooter, onExportAnnotations, onImportAnnotations, onImagesToPdf, onRemoveMetadata, onSplitPages, onResetForm, onRemovePassword, onOcr, onProperties, onCompress }: {
   hasDoc: boolean
   onMerge: () => void
   onExportPng: () => void
@@ -276,6 +278,7 @@ function ToolsMenu({ hasDoc, onMerge, onExportPng, onExportAllPng, onExportText,
   onRemovePassword: () => void
   onOcr: () => void
   onProperties: () => void
+  onCompress: () => void
 }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -329,6 +332,7 @@ function ToolsMenu({ hasDoc, onMerge, onExportPng, onExportAllPng, onExportText,
           {item('Add watermark…', onWatermark, !hasDoc)}
           {item('Add header/footer…', onHeaderFooter, !hasDoc)}
           {item('Flatten & Save As…', onFlatten, !hasDoc)}
+          {item('Compress PDF (Save As…)', onCompress, !hasDoc)}
           {item('Remove metadata', onRemoveMetadata, !hasDoc)}
           <div className="border-t border-gray-200 dark:border-gray-700 my-1" />
           <div className="px-3 py-1 text-[10px] text-gray-400 uppercase tracking-wide">Forms</div>

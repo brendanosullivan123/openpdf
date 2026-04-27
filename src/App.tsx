@@ -241,6 +241,24 @@ export default function App() {
     }
   }
 
+  const handleCompressPdf = async () => {
+    const bytes = activeBytes()
+    const tabData = activeTabData()
+    if (!bytes || !tabData) return
+    const { PDFDocument } = await import('pdf-lib')
+    const doc = await PDFDocument.load(bytes)
+    const compressed = await doc.save({ useObjectStreams: true })
+    const origKB = (bytes.byteLength / 1024).toFixed(0)
+    const newKB = (compressed.byteLength / 1024).toFixed(0)
+    const savePath = await save({
+      defaultPath: tabData.fileName.replace(/\.pdf$/i, '_compressed.pdf'),
+      filters: [{ name: 'PDF Files', extensions: ['pdf'] }]
+    })
+    if (!savePath) return
+    await invoke('write_file', { path: savePath, data: Array.from(compressed) })
+    window.alert(`Compressed: ${origKB} KB → ${newKB} KB`)
+  }
+
   const handleRemoveMetadata = async () => {
     const bytes = activeBytes()
     if (!bytes || !activeTabId) return
@@ -583,7 +601,7 @@ export default function App() {
       className={`flex flex-col h-full bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 ${themeClass} ${theme === 'sepia' ? 'sepia-mode' : ''}`}
     >
       {!presentationMode && <TabBar onOpen={handleOpen} />}
-      {!presentationMode && <Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportAllPng={handleExportAllPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} onWatermark={handleWatermark} onHeaderFooter={handleHeaderFooter} onImagesToPdf={handleImagesToPdf} onRemoveMetadata={handleRemoveMetadata} onSplitPages={handleSplitPages} onResetForm={handleResetForm} onRemovePassword={handleRemovePassword} onFullscreen={handleFullscreen} onExportAnnotations={handleExportAnnotations} onImportAnnotations={handleImportAnnotations} onShowShortcuts={() => setShortcutsOpen(true)} onOcr={handleOcr} onProperties={() => setPropertiesOpen(true)} />}
+      {!presentationMode && <Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportAllPng={handleExportAllPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} onWatermark={handleWatermark} onHeaderFooter={handleHeaderFooter} onImagesToPdf={handleImagesToPdf} onRemoveMetadata={handleRemoveMetadata} onSplitPages={handleSplitPages} onResetForm={handleResetForm} onRemovePassword={handleRemovePassword} onFullscreen={handleFullscreen} onExportAnnotations={handleExportAnnotations} onImportAnnotations={handleImportAnnotations} onShowShortcuts={() => setShortcutsOpen(true)} onOcr={handleOcr} onProperties={() => setPropertiesOpen(true)} onCompress={handleCompressPdf} />}
       {!presentationMode && activeDoc() && <AnnotationToolbar />}
       <div className="flex flex-1 overflow-hidden">
         {!presentationMode && <Sidebar />}
