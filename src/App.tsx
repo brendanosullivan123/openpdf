@@ -371,6 +371,37 @@ export default function App() {
     }
   }
 
+  const handleExportFormData = async () => {
+    if (!activeTabId) return
+    const values = getFormValues(activeTabId)
+    if (Object.keys(values).length === 0) { window.alert('No form data to export.'); return }
+    const tabData = activeTabData()
+    const bytes = new TextEncoder().encode(JSON.stringify(values, null, 2))
+    const savePath = await save({
+      defaultPath: tabData?.fileName.replace(/\.pdf$/i, '.formdata.json') ?? 'formdata.json',
+      filters: [{ name: 'JSON Files', extensions: ['json'] }]
+    })
+    if (savePath) await invoke('write_file', { path: savePath, data: Array.from(bytes) })
+  }
+
+  const handleImportFormData = async () => {
+    if (!activeTabId) return
+    const result = await open({ multiple: false, filters: [{ name: 'JSON Files', extensions: ['json'] }] })
+    if (!result || typeof result !== 'string') return
+    try {
+      const raw = await invoke<number[]>('read_file', { path: result })
+      const text = new TextDecoder().decode(new Uint8Array(raw))
+      const values: Record<string, string | boolean> = JSON.parse(text)
+      const { setValue } = useFormStore.getState()
+      for (const [fieldName, value] of Object.entries(values)) {
+        setValue(activeTabId, fieldName, value)
+      }
+      markDirty(activeTabId, true)
+    } catch (e) {
+      window.alert(`Failed to import form data: ${e}`)
+    }
+  }
+
   const handleResetForm = () => {
     if (activeTabId) clearFormTab(activeTabId)
   }
@@ -614,7 +645,7 @@ export default function App() {
       className={`flex flex-col h-full bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 ${themeClass} ${theme === 'sepia' ? 'sepia-mode' : ''}`}
     >
       {!presentationMode && <TabBar onOpen={handleOpen} />}
-      {!presentationMode && <Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportAllPng={handleExportAllPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} onWatermark={handleWatermark} onHeaderFooter={handleHeaderFooter} onImagesToPdf={handleImagesToPdf} onRemoveMetadata={handleRemoveMetadata} onSplitPages={handleSplitPages} onResetForm={handleResetForm} onRemovePassword={handleRemovePassword} onFullscreen={handleFullscreen} onExportAnnotations={handleExportAnnotations} onImportAnnotations={handleImportAnnotations} onShowShortcuts={() => setShortcutsOpen(true)} onOcr={handleOcr} onProperties={() => setPropertiesOpen(true)} onCompress={handleCompressPdf} />}
+      {!presentationMode && <Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportAllPng={handleExportAllPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} onWatermark={handleWatermark} onHeaderFooter={handleHeaderFooter} onImagesToPdf={handleImagesToPdf} onRemoveMetadata={handleRemoveMetadata} onSplitPages={handleSplitPages} onResetForm={handleResetForm} onRemovePassword={handleRemovePassword} onFullscreen={handleFullscreen} onExportAnnotations={handleExportAnnotations} onImportAnnotations={handleImportAnnotations} onShowShortcuts={() => setShortcutsOpen(true)} onOcr={handleOcr} onProperties={() => setPropertiesOpen(true)} onCompress={handleCompressPdf} onExportFormData={handleExportFormData} onImportFormData={handleImportFormData} />}
       {!presentationMode && activeDoc() && <AnnotationToolbar />}
       <div className="flex flex-1 overflow-hidden">
         {!presentationMode && <Sidebar />}
