@@ -1,5 +1,22 @@
 import { PDFDocument, degrees, StandardFonts, rgb, PDFName, PDFNumber, PDFString, PDFRef, PDFDict } from 'pdf-lib'
 
+export async function cropPage(
+  bytes: Uint8Array,
+  pageIndex: number,
+  left: number, bottom: number, right: number, top: number
+): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(bytes)
+  const page = doc.getPage(pageIndex)
+  const { width, height } = page.getSize()
+  const x = left
+  const y = bottom
+  const w = width - left - right
+  const h = height - bottom - top
+  if (w <= 0 || h <= 0) return bytes
+  page.setCropBox(x, y, w, h)
+  return doc.save()
+}
+
 export async function deletePage(bytes: Uint8Array, pageIndex: number): Promise<Uint8Array> {
   const doc = await PDFDocument.load(bytes)
   doc.removePage(pageIndex)

@@ -5,7 +5,7 @@ import { open, save } from '@tauri-apps/plugin-dialog'
 import { useDocumentStore } from '../../stores/documentStore'
 import { useAnnotationStore } from '../../stores/annotationStore'
 import { useUIStore } from '../../stores/uiStore'
-import { deletePage, rotatePage, reorderPages, insertBlankPage, insertPagesFrom } from '../../utils/pdfPageOps'
+import { cropPage, deletePage, rotatePage, reorderPages, insertBlankPage, insertPagesFrom } from '../../utils/pdfPageOps'
 
 const THUMB_SCALE = 0.25
 
@@ -174,6 +174,37 @@ export function ThumbnailSidebar() {
     }
   }
 
+  const doCropPage = async (pageNum: number) => {
+    const bytes = activeBytes()
+    const pdfDoc = activeDoc()
+    if (!bytes || !pdfDoc) return
+    const page = await pdfDoc.getPage(pageNum)
+    const vp = page.getViewport({ scale: 1 })
+    page.cleanup()
+    const W = Math.round(vp.width)
+    const H = Math.round(vp.height)
+    const input = window.prompt(
+      `Crop page ${pageNum} (${W} × ${H} pt)\n\nEnter margins to cut: left, top, right, bottom\n(e.g. "0, 72, 0, 36" removes 1 inch from top, 0.5 inch from bottom)`,
+      '0, 0, 0, 0'
+    )
+    setCtxMenu(null)
+    if (!input) return
+    const parts = input.split(',').map((s) => parseFloat(s.trim()))
+    if (parts.length !== 4 || parts.some(isNaN)) {
+      window.alert('Invalid input. Please enter four numbers separated by commas.')
+      return
+    }
+    const [left, top, right, bottom] = parts
+    setBusy(true)
+    try {
+      const newBytes = await cropPage(bytes, pageNum - 1, left, bottom, right, top)
+      await reloadFromBytes(tabId, newBytes)
+      markDirty(tabId, true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const doInsertFromPdf = async (afterPageNum: number) => {
     const bytes = activeBytes()
     if (!bytes) return
@@ -296,6 +327,12 @@ export function ThumbnailSidebar() {
             Rotate CCW 90°
           </button>
           <div className="my-1 border-t border-gray-200 dark:border-gray-600" />
+          <button
+            className="w-full text-left px-3 py-1.5 hover:bg-gray-100 dark:hover:bg-gray-700"
+            onClick={() => doCropPage(ctxMenu.pageNum)}
+          >
+            Crop Page…
+          </button>
           <button
             className="w-full text-left px-3 py-1.5 hover:bg-gray-100 dark:hover:bg-gray-700"
             onClick={() => doDuplicatePage(ctxMenu.pageNum)}
