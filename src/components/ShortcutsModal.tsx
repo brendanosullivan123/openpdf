@@ -24,6 +24,7 @@ const SECTIONS = [
       ['Ctrl+2', 'Fit width'],
       ['Ctrl+0', 'Fit page'],
       ['Ctrl+L', 'Toggle fullscreen'],
+      ['F5', 'Presentation mode (Esc to exit)'],
       ['⟳ button', 'Rotate view (display only)'],
       ['PgDn / PgUp', 'Next / previous page'],
       ['Ctrl+Home / End', 'First / last page'],

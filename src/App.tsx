@@ -38,7 +38,7 @@ function parsePageRanges(input: string, numPages: number): { label: string; indi
 }
 
 export default function App() {
-  const { theme, toggleSidebar, selectedAnnotId, setSelectedAnnotId, searchVisible, setSearchVisible, setSearchMatches, setCurrentMatchIndex, resetViewRotation } = useUIStore()
+  const { theme, toggleSidebar, selectedAnnotId, setSelectedAnnotId, searchVisible, setSearchVisible, setSearchMatches, setCurrentMatchIndex, resetViewRotation, presentationMode, togglePresentationMode } = useUIStore()
   const { openFile, activeDoc, closeTab, closeAllTabs, activeTabId, activeTabData, markDirty, activeBytes, activeMeta, setZoom } = useDocumentStore()
   const { undo, redo, getAnnotations, deleteAnnotation, setActiveTool, addAnnotation, updateAnnotation } = useAnnotationStore()
   const { getValues: getFormValues, clearTab: clearFormTab } = useFormStore()
@@ -470,6 +470,7 @@ export default function App() {
       if (mod && e.key === 'o') { e.preventDefault(); handleOpen() }
       if (mod && e.key === 'p') { e.preventDefault(); handlePrint() }
       if (mod && e.key === 'l') { e.preventDefault(); handleFullscreen() }
+      if (e.key === 'F5') { e.preventDefault(); togglePresentationMode() }
       if (mod && e.key === 'w') {
         e.preventDefault()
         if (!activeTabId) return
@@ -553,7 +554,7 @@ export default function App() {
 
       // Annotation tool shortcuts (only when a doc is open)
       if (!mod) {
-        if (e.key === 'Escape') { setActiveTool('select'); setSelectedAnnotId(null); setShortcutsOpen(false) }
+        if (e.key === 'Escape') { setActiveTool('select'); setSelectedAnnotId(null); setShortcutsOpen(false); if (presentationMode) togglePresentationMode() }
         if (e.key === 'h' || e.key === 'H') setActiveTool('highlight')
         if (e.key === 'u' || e.key === 'U') setActiveTool('underline')
         if (e.key === 's' || e.key === 'S') setActiveTool('strikethrough')
@@ -579,16 +580,25 @@ export default function App() {
     <div
       className={`flex flex-col h-full bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 ${themeClass} ${theme === 'sepia' ? 'sepia-mode' : ''}`}
     >
-      <TabBar onOpen={handleOpen} />
-      <Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportAllPng={handleExportAllPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} onWatermark={handleWatermark} onHeaderFooter={handleHeaderFooter} onImagesToPdf={handleImagesToPdf} onRemoveMetadata={handleRemoveMetadata} onSplitPages={handleSplitPages} onResetForm={handleResetForm} onRemovePassword={handleRemovePassword} onFullscreen={handleFullscreen} onExportAnnotations={handleExportAnnotations} onImportAnnotations={handleImportAnnotations} onShowShortcuts={() => setShortcutsOpen(true)} onOcr={handleOcr} />
-      {activeDoc() && <AnnotationToolbar />}
+      {!presentationMode && <TabBar onOpen={handleOpen} />}
+      {!presentationMode && <Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportAllPng={handleExportAllPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} onWatermark={handleWatermark} onHeaderFooter={handleHeaderFooter} onImagesToPdf={handleImagesToPdf} onRemoveMetadata={handleRemoveMetadata} onSplitPages={handleSplitPages} onResetForm={handleResetForm} onRemovePassword={handleRemovePassword} onFullscreen={handleFullscreen} onExportAnnotations={handleExportAnnotations} onImportAnnotations={handleImportAnnotations} onShowShortcuts={() => setShortcutsOpen(true)} onOcr={handleOcr} />}
+      {!presentationMode && activeDoc() && <AnnotationToolbar />}
       <div className="flex flex-1 overflow-hidden">
-        <Sidebar />
-        <main className="flex-1 overflow-hidden">
+        {!presentationMode && <Sidebar />}
+        <main className="flex-1 overflow-hidden relative">
           {activeDoc() ? <PdfViewer /> : <WelcomeScreen onOpen={handleOpen} onOpenPath={openFromPath} />}
+          {presentationMode && (
+            <button
+              onClick={togglePresentationMode}
+              className="absolute top-2 right-2 px-2 py-1 text-xs bg-black/40 text-white rounded opacity-0 hover:opacity-100 transition-opacity z-50"
+              title="Exit presentation mode (Esc or F5)"
+            >
+              Exit presentation (Esc)
+            </button>
+          )}
         </main>
       </div>
-      <StatusBar />
+      {!presentationMode && <StatusBar />}
       {shortcutsOpen && <ShortcutsModal onClose={() => setShortcutsOpen(false)} />}
       {ocrProgress && (
         <OcrProgressModal

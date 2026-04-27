@@ -33,7 +33,7 @@ export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportAllPng, 
   const {
     searchVisible, searchQuery, setSearchVisible, setSearchQuery,
     theme, setTheme, searchMatches, currentMatchIndex, setCurrentMatchIndex,
-    viewRotation, rotateView, resetViewRotation
+    viewRotation, rotateView, resetViewRotation, presentationMode, togglePresentationMode
   } = useUIStore()
   const searchRef = useRef<HTMLInputElement>(null)
   const [pageInput, setPageInput] = useState('')
@@ -81,6 +81,13 @@ export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportAllPng, 
       <button onClick={onSave} className="toolbar-btn" title="Save (Ctrl+S)" aria-label="Save" disabled={!activeTabId}>💾</button>
       <button onClick={onPrint} className="toolbar-btn" title="Print (Ctrl+P)" aria-label="Print" disabled={!activeTabId}>🖨</button>
       <button onClick={onFullscreen} className="toolbar-btn" title="Fullscreen (Ctrl+L)" aria-label="Fullscreen">⛶</button>
+      <button
+        onClick={togglePresentationMode}
+        className={`toolbar-btn text-xs ${presentationMode ? 'bg-blue-100 dark:bg-blue-900' : ''}`}
+        title="Presentation mode — hides all chrome (F5 or Esc to exit)"
+        aria-label="Presentation mode"
+        disabled={!activeTabId}
+      >▶</button>
       <ToolsMenu
         hasDoc={!!activeTabId}
         onMerge={onMerge}
