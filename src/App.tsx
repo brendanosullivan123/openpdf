@@ -154,6 +154,54 @@ export default function App() {
     if (savePath) await invoke('write_file', { path: savePath, data: Array.from(bytes) })
   }
 
+  const handleExportHtml = async () => {
+    const pdfDoc = activeDoc()
+    const tabData = activeTabData()
+    if (!pdfDoc || !tabData) return
+    const title = tabData.fileName.replace(/\.pdf$/i, '')
+    let pagesHtml = ''
+    for (let p = 1; p <= pdfDoc.numPages; p++) {
+      const page = await pdfDoc.getPage(p)
+      const vp = page.getViewport({ scale: 1 })
+      const content = await page.getTextContent()
+      const W = vp.width
+      const H = vp.height
+      let items = ''
+      for (const item of content.items as Array<{ str?: string; transform?: number[]; width?: number; height?: number }>) {
+        if (!item.str?.trim() || !item.transform) continue
+        const [, , , fontSize, tx, ty] = item.transform
+        const x = (tx / W * 100).toFixed(2)
+        const y = ((H - ty - (item.height ?? fontSize)) / H * 100).toFixed(2)
+        const fs = Math.abs(fontSize).toFixed(1)
+        const w = item.width ? (item.width / W * 100).toFixed(2) + '%' : 'auto'
+        const esc = item.str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        items += `<span style="position:absolute;left:${x}%;top:${y}%;font-size:${fs}px;width:${w}">${esc}</span>`
+      }
+      pagesHtml += `<div class="page" id="page-${p}" style="position:relative;width:${W}px;height:${H}px;margin:0 auto 24px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.2);">${items}</div>\n`
+      page.cleanup()
+    }
+    const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>${title.replace(/</g, '&lt;')}</title>
+<style>
+body{margin:0;padding:24px;background:#e5e5e5;font-family:sans-serif;}
+.page{overflow:hidden;}
+</style>
+</head>
+<body>
+${pagesHtml}
+</body>
+</html>`
+    const bytes = new TextEncoder().encode(html)
+    const savePath = await save({
+      defaultPath: tabData.fileName.replace(/\.pdf$/i, '.html'),
+      filters: [{ name: 'HTML Files', extensions: ['html', 'htm'] }]
+    })
+    if (savePath) await invoke('write_file', { path: savePath, data: Array.from(bytes) })
+  }
+
   const handleMerge = async () => {
     const result = await open({ multiple: true, filters: [{ name: 'PDF Files', extensions: ['pdf'] }] })
     if (!result) return
@@ -824,7 +872,7 @@ export default function App() {
       className={`flex flex-col h-full bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 ${themeClass} ${theme === 'sepia' ? 'sepia-mode' : ''}`}
     >
       {!presentationMode && <TabBar onOpen={handleOpen} />}
-      {!presentationMode && <Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportAllPng={handleExportAllPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} onWatermark={handleWatermark} onHeaderFooter={handleHeaderFooter} onImagesToPdf={handleImagesToPdf} onRemoveMetadata={handleRemoveMetadata} onSplitPages={handleSplitPages} onResetForm={handleResetForm} onRemovePassword={handleRemovePassword} onFullscreen={handleFullscreen} onExportAnnotations={handleExportAnnotations} onImportAnnotations={handleImportAnnotations} onShowShortcuts={() => setShortcutsOpen(true)} onOcr={handleOcr} onProperties={() => setPropertiesOpen(true)} onCompress={handleCompressPdf} onExportFormData={handleExportFormData} onImportFormData={handleImportFormData} onResizePages={handleResizePages} onSanitize={() => setSanitizeOpen(true)} onBatesNumbers={() => setBatesOpen(true)} onExportRtf={handleExportRtf} />}
+      {!presentationMode && <Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportAllPng={handleExportAllPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} onWatermark={handleWatermark} onHeaderFooter={handleHeaderFooter} onImagesToPdf={handleImagesToPdf} onRemoveMetadata={handleRemoveMetadata} onSplitPages={handleSplitPages} onResetForm={handleResetForm} onRemovePassword={handleRemovePassword} onFullscreen={handleFullscreen} onExportAnnotations={handleExportAnnotations} onImportAnnotations={handleImportAnnotations} onShowShortcuts={() => setShortcutsOpen(true)} onOcr={handleOcr} onProperties={() => setPropertiesOpen(true)} onCompress={handleCompressPdf} onExportFormData={handleExportFormData} onImportFormData={handleImportFormData} onResizePages={handleResizePages} onSanitize={() => setSanitizeOpen(true)} onBatesNumbers={() => setBatesOpen(true)} onExportRtf={handleExportRtf} onExportHtml={handleExportHtml} />}
       {!presentationMode && activeDoc() && <AnnotationToolbar />}
       <div className="flex flex-1 overflow-hidden">
         {!presentationMode && (
