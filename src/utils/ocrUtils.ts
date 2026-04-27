@@ -42,12 +42,13 @@ export async function runOcr(
   pdfDoc: PDFDocumentProxy,
   pageIndices: number[],
   onProgress: (p: OcrProgress) => void,
-  cancelledRef: { current: boolean }
+  cancelledRef: { current: boolean },
+  lang = 'eng'
 ): Promise<Uint8Array> {
   const { createWorker } = await import('tesseract.js')
 
   onProgress({ current: 0, total: pageIndices.length, status: 'Loading OCR engine…' })
-  const worker = await createWorker('eng')
+  const worker = await createWorker(lang)
 
   try {
     const libDoc = await PDFDocument.load(bytes)

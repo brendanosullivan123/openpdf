@@ -16,6 +16,7 @@ import { StatusBar } from './components/StatusBar'
 import { WelcomeScreen } from './components/WelcomeScreen'
 import { ShortcutsModal } from './components/ShortcutsModal'
 import { OcrProgressModal } from './components/OcrProgressModal'
+import { OcrSetupModal, type OcrPageMode } from './components/OcrSetupModal'
 import { DocumentPropertiesModal } from './components/DocumentPropertiesModal'
 import { saveAnnotations, flattenAndSave } from './utils/pdfWriter'
 import { mergePdfs, addTextWatermark, imagesToPdf, removeMetadata, extractPages, addHeaderFooter } from './utils/pdfPageOps'
@@ -54,6 +55,8 @@ export default function App() {
   // OCR state
   const [ocrProgress, setOcrProgress] = useState<OcrProgress | null>(null)
   const ocrCancelledRef = useRef(false)
+  const [ocrSetup, setOcrSetup] = useState<{ scannedIndices: number[]; numPages: number } | null>(null)
+  const ocrPendingRef = useRef<{ bytes: Uint8Array; scannedIndices: number[] } | null>(null)
 
   // Password prompt state
   const [pwdPending, setPwdPending] = useState<{ filePath: string; fileName: string; data: Uint8Array; wrong: boolean } | null>(null)
@@ -331,29 +334,30 @@ export default function App() {
     if (!activeTabId) return
     const pdfDoc = activeDoc()
     const bytes = activeBytes()
-    const tabData = activeTabData()
-    if (!pdfDoc || !bytes || !tabData) return
+    if (!pdfDoc || !bytes) return
 
     const scanned = await detectScannedPages(pdfDoc)
-    const allPages = Array.from({ length: pdfDoc.numPages }, (_, i) => i)
+    ocrPendingRef.current = { bytes, scannedIndices: scanned }
+    setOcrSetup({ scannedIndices: scanned, numPages: pdfDoc.numPages })
+  }
 
-    let pageIndices: number[]
-    if (scanned.length > 0) {
-      const scannedOnly = window.confirm(
-        `Detected ${scanned.length} scanned page${scanned.length > 1 ? 's' : ''}.\n\nOK = OCR scanned pages only (${scanned.length})\nCancel = OCR all pages (${pdfDoc.numPages})`
-      )
-      pageIndices = scannedOnly ? scanned : allPages
-    } else {
-      const runAll = window.confirm(`No clearly scanned pages detected. Run OCR on all ${pdfDoc.numPages} pages anyway?`)
-      if (!runAll) return
-      pageIndices = allPages
-    }
+  const handleOcrStart = async (lang: string, pageMode: OcrPageMode) => {
+    setOcrSetup(null)
+    const pending = ocrPendingRef.current
+    if (!pending || !activeTabId) return
+    const pdfDoc = activeDoc()
+    const tabData = activeTabData()
+    if (!pdfDoc || !tabData) return
+
+    const pageIndices = pageMode === 'scanned' && pending.scannedIndices.length > 0
+      ? pending.scannedIndices
+      : Array.from({ length: pdfDoc.numPages }, (_, i) => i)
 
     ocrCancelledRef.current = false
     setOcrProgress({ current: 0, total: pageIndices.length, status: 'Starting…' })
 
     try {
-      const result = await runOcr(bytes, pdfDoc, pageIndices, setOcrProgress, ocrCancelledRef)
+      const result = await runOcr(pending.bytes, pdfDoc, pageIndices, setOcrProgress, ocrCancelledRef, lang)
       setOcrProgress(null)
       if (ocrCancelledRef.current) return
 
@@ -669,6 +673,14 @@ export default function App() {
       {!presentationMode && <StatusBar />}
       {shortcutsOpen && <ShortcutsModal onClose={() => setShortcutsOpen(false)} />}
       {propertiesOpen && <DocumentPropertiesModal onClose={() => setPropertiesOpen(false)} />}
+      {ocrSetup && (
+        <OcrSetupModal
+          scannedCount={ocrSetup.scannedIndices.length}
+          totalPages={ocrSetup.numPages}
+          onStart={handleOcrStart}
+          onCancel={() => { setOcrSetup(null); ocrPendingRef.current = null }}
+        />
+      )}
       {ocrProgress && (
         <OcrProgressModal
           progress={ocrProgress}
