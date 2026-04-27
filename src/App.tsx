@@ -19,7 +19,8 @@ import { OcrProgressModal } from './components/OcrProgressModal'
 import { OcrSetupModal, type OcrPageMode } from './components/OcrSetupModal'
 import { DocumentPropertiesModal } from './components/DocumentPropertiesModal'
 import { saveAnnotations, flattenAndSave } from './utils/pdfWriter'
-import { mergePdfs, addTextWatermark, imagesToPdf, removeMetadata, extractPages, addHeaderFooter, resizePages, PAGE_SIZE_NAMES } from './utils/pdfPageOps'
+import { mergePdfs, addTextWatermark, imagesToPdf, removeMetadata, extractPages, addHeaderFooter, resizePages, PAGE_SIZE_NAMES, sanitizePdf } from './utils/pdfPageOps'
+import { SanitizeModal, type SanitizeOptions } from './components/SanitizeModal'
 import { detectScannedPages, runOcr, type OcrProgress } from './utils/ocrUtils'
 
 function parsePageRanges(input: string, numPages: number): { label: string; indices: number[] }[] {
@@ -51,6 +52,7 @@ export default function App() {
   // Keyboard shortcuts modal
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [propertiesOpen, setPropertiesOpen] = useState(false)
+  const [sanitizeOpen, setSanitizeOpen] = useState(false)
 
   // OCR state
   const [ocrProgress, setOcrProgress] = useState<OcrProgress | null>(null)
@@ -269,6 +271,19 @@ export default function App() {
     const tabData = activeTabData()
     const savePath = await save({
       defaultPath: tabData?.fileName.replace(/\.pdf$/i, '_clean.pdf') ?? 'clean.pdf',
+      filters: [{ name: 'PDF Files', extensions: ['pdf'] }]
+    })
+    if (savePath) await invoke('write_file', { path: savePath, data: Array.from(cleaned) })
+  }
+
+  const handleSanitize = async (opts: SanitizeOptions) => {
+    setSanitizeOpen(false)
+    const bytes = activeBytes()
+    const tabData = activeTabData()
+    if (!bytes || !activeTabId) return
+    const cleaned = await sanitizePdf(bytes, opts)
+    const savePath = await save({
+      defaultPath: tabData?.fileName.replace(/\.pdf$/i, '_sanitized.pdf') ?? 'sanitized.pdf',
       filters: [{ name: 'PDF Files', extensions: ['pdf'] }]
     })
     if (savePath) await invoke('write_file', { path: savePath, data: Array.from(cleaned) })
@@ -690,7 +705,7 @@ export default function App() {
       className={`flex flex-col h-full bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 ${themeClass} ${theme === 'sepia' ? 'sepia-mode' : ''}`}
     >
       {!presentationMode && <TabBar onOpen={handleOpen} />}
-      {!presentationMode && <Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportAllPng={handleExportAllPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} onWatermark={handleWatermark} onHeaderFooter={handleHeaderFooter} onImagesToPdf={handleImagesToPdf} onRemoveMetadata={handleRemoveMetadata} onSplitPages={handleSplitPages} onResetForm={handleResetForm} onRemovePassword={handleRemovePassword} onFullscreen={handleFullscreen} onExportAnnotations={handleExportAnnotations} onImportAnnotations={handleImportAnnotations} onShowShortcuts={() => setShortcutsOpen(true)} onOcr={handleOcr} onProperties={() => setPropertiesOpen(true)} onCompress={handleCompressPdf} onExportFormData={handleExportFormData} onImportFormData={handleImportFormData} onResizePages={handleResizePages} />}
+      {!presentationMode && <Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportAllPng={handleExportAllPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} onWatermark={handleWatermark} onHeaderFooter={handleHeaderFooter} onImagesToPdf={handleImagesToPdf} onRemoveMetadata={handleRemoveMetadata} onSplitPages={handleSplitPages} onResetForm={handleResetForm} onRemovePassword={handleRemovePassword} onFullscreen={handleFullscreen} onExportAnnotations={handleExportAnnotations} onImportAnnotations={handleImportAnnotations} onShowShortcuts={() => setShortcutsOpen(true)} onOcr={handleOcr} onProperties={() => setPropertiesOpen(true)} onCompress={handleCompressPdf} onExportFormData={handleExportFormData} onImportFormData={handleImportFormData} onResizePages={handleResizePages} onSanitize={() => setSanitizeOpen(true)} />}
       {!presentationMode && activeDoc() && <AnnotationToolbar />}
       <div className="flex flex-1 overflow-hidden">
         {!presentationMode && (
@@ -721,6 +736,12 @@ export default function App() {
       {!presentationMode && <StatusBar />}
       {shortcutsOpen && <ShortcutsModal onClose={() => setShortcutsOpen(false)} />}
       {propertiesOpen && <DocumentPropertiesModal onClose={() => setPropertiesOpen(false)} />}
+      {sanitizeOpen && (
+        <SanitizeModal
+          onApply={handleSanitize}
+          onCancel={() => setSanitizeOpen(false)}
+        />
+      )}
       {ocrSetup && (
         <OcrSetupModal
           scannedCount={ocrSetup.scannedIndices.length}

@@ -1,4 +1,4 @@
-import { PDFDocument, degrees, StandardFonts, rgb, PDFName, PDFNumber, PDFString, PDFRef, PDFDict } from 'pdf-lib'
+import { PDFDocument, degrees, StandardFonts, rgb, PDFName, PDFNumber, PDFString, PDFRef, PDFDict, PDFTextField, PDFCheckBox } from 'pdf-lib'
 
 const PAGE_SIZES: Record<string, [number, number]> = {
   Letter: [612, 792],
@@ -146,6 +146,69 @@ export async function removeMetadata(bytes: Uint8Array): Promise<Uint8Array> {
   if (catalog.has(PDFName.of('Metadata'))) {
     catalog.delete(PDFName.of('Metadata'))
   }
+  return doc.save()
+}
+
+export interface SanitizeOptions {
+  removeAnnotations: boolean
+  removeMetadata: boolean
+  removeJavaScript: boolean
+  removeAttachments: boolean
+  clearFormData: boolean
+}
+
+export async function sanitizePdf(bytes: Uint8Array, opts: SanitizeOptions): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(bytes)
+  const catalog = doc.catalog
+
+  if (opts.removeMetadata) {
+    doc.setAuthor(''); doc.setCreator(''); doc.setProducer('')
+    doc.setSubject(''); doc.setKeywords([]); doc.setTitle('')
+    if (catalog.has(PDFName.of('Metadata'))) catalog.delete(PDFName.of('Metadata'))
+  }
+
+  if (opts.removeJavaScript) {
+    // Remove Names/JavaScript from catalog
+    const names = catalog.get(PDFName.of('Names'))
+    if (names instanceof PDFDict) names.delete(PDFName.of('JavaScript'))
+    // Remove AA (Additional Actions) and OpenAction that may trigger JS
+    if (catalog.has(PDFName.of('AA'))) catalog.delete(PDFName.of('AA'))
+    if (catalog.has(PDFName.of('OpenAction'))) catalog.delete(PDFName.of('OpenAction'))
+    // Remove AA from each page
+    for (const page of doc.getPages()) {
+      if (page.node.has(PDFName.of('AA'))) page.node.delete(PDFName.of('AA'))
+    }
+  }
+
+  if (opts.removeAttachments) {
+    const names = catalog.get(PDFName.of('Names'))
+    if (names instanceof PDFDict) {
+      names.delete(PDFName.of('EmbeddedFiles'))
+    }
+    // Also remove /AF (associated files) from pages
+    for (const page of doc.getPages()) {
+      if (page.node.has(PDFName.of('AF'))) page.node.delete(PDFName.of('AF'))
+    }
+  }
+
+  if (opts.removeAnnotations) {
+    for (const page of doc.getPages()) {
+      if (page.node.has(PDFName.of('Annots'))) page.node.delete(PDFName.of('Annots'))
+    }
+  }
+
+  if (opts.clearFormData) {
+    try {
+      const form = doc.getForm()
+      for (const field of form.getFields()) {
+        try {
+          if (field instanceof PDFTextField) field.setText('')
+          else if (field instanceof PDFCheckBox) field.uncheck()
+        } catch { /* skip unresettable fields */ }
+      }
+    } catch { /* no form */ }
+  }
+
   return doc.save()
 }
 
