@@ -785,7 +785,8 @@ ${pagesHtml}
           strokeWidth: src.strokeWidth,
           lineStart: src.lineStart ? { ...src.lineStart, x: src.lineStart.x + OFFSET, y: src.lineStart.y - OFFSET } : undefined,
           lineEnd: src.lineEnd ? { ...src.lineEnd, x: src.lineEnd.x + OFFSET, y: src.lineEnd.y - OFFSET } : undefined,
-          imageData: src.imageData, imageMimeType: src.imageMimeType, uri: src.uri
+          imageData: src.imageData, imageMimeType: src.imageMimeType, uri: src.uri,
+          polygonPoints: src.polygonPoints ? src.polygonPoints.map((v, i) => i % 2 === 0 ? v + OFFSET : v - OFFSET) : undefined
         })
         setSelectedAnnotId(newAnnot.id)
         markDirty(activeTabId, true)
@@ -851,6 +852,7 @@ ${pagesHtml}
         if (e.key === 'x' || e.key === 'X') setActiveTool('redact')
         if (e.key === 'i' || e.key === 'I') setActiveTool('image')
         if (e.key === 'b' || e.key === 'B') setActiveTool('stamp')
+        if (e.key === 'o' || e.key === 'O') setActiveTool('polygon')
       }
     }
     window.addEventListener('keydown', handleKey)

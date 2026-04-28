@@ -24,6 +24,7 @@ const TYPE_ICON: Record<AnnotationType, string> = {
   redact: '▓',
   image: '🖼',
   link: '🔗',
+  polygon: '⬠',
 }
 
 const TYPE_LABEL: Record<AnnotationType, string> = {
@@ -40,6 +41,7 @@ const TYPE_LABEL: Record<AnnotationType, string> = {
   redact: 'Redaction',
   image: 'Image',
   link: 'Link',
+  polygon: 'Polygon',
 }
 
 export function NotesSidebar() {

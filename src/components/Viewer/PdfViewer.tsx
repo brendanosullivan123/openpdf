@@ -156,6 +156,36 @@ function DrawingPreview({
   )
 }
 
+function PolygonPreview({ pts, liveX, liveY, color, opacity, strokeWidth, pageWidthPt, pageHeightPt, scale }: {
+  pts: number[]; liveX: number; liveY: number
+  color: string; opacity: number; strokeWidth: number
+  pageWidthPt: number; pageHeightPt: number; scale: number
+}) {
+  const svgW = pageWidthPt * scale
+  const svgH = pageHeightPt * scale
+  const toS = (px: number, py: number) => ({ x: px * scale, y: (pageHeightPt - py) * scale })
+  const screenPts: string[] = []
+  for (let i = 0; i < pts.length; i += 2) {
+    const { x, y } = toS(pts[i], pts[i + 1])
+    screenPts.push(`${x},${y}`)
+  }
+  const live = toS(liveX, liveY)
+  screenPts.push(`${live.x},${live.y}`)
+  return (
+    <svg style={{ position: 'absolute', top: 0, left: 0, width: svgW, height: svgH, pointerEvents: 'none', zIndex: 20, overflow: 'visible' }}
+      viewBox={`0 0 ${svgW} ${svgH}`}>
+      <polyline points={screenPts.join(' ')} fill="none" stroke={color} strokeOpacity={opacity}
+        strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
+      {Array.from({ length: pts.length / 2 }, (_, i) => {
+        const { x, y } = toS(pts[i * 2], pts[i * 2 + 1])
+        return <circle key={i} cx={x} cy={y} r={i === 0 ? 5 : 3}
+          fill={i === 0 ? color : 'white'} fillOpacity={i === 0 ? 0.6 : 1}
+          stroke={color} strokeWidth={1.5} />
+      })}
+    </svg>
+  )
+}
+
 export function PdfViewer() {
   const { activeDoc, activeTabId, activeMeta, setZoom, setCurrentPage } = useDocumentStore()
   const { activeTool, activeColor, activeOpacity, addAnnotation, updateAnnotation, stampImageData } = useAnnotationStore()
@@ -180,10 +210,15 @@ export function PdfViewer() {
   const [textCtxMenu, setTextCtxMenu] = useState<{
     x: number; y: number; pageIndex: number; rects: AnnotRect[]; text: string
   } | null>(null)
+  const [pendingPolygon, setPendingPolygon] = useState<{
+    pageIndex: number; pts: number[]; liveX: number; liveY: number
+  } | null>(null)
+  const pendingPolyRef = useRef(pendingPolygon)
+  useEffect(() => { pendingPolyRef.current = pendingPolygon }, [pendingPolygon])
 
   const activeStrokeWidth = 2
 
-  const isDrawingTool = (t: string) => ['ink', 'rect', 'ellipse', 'line', 'arrow', 'redact'].includes(t)
+  const isDrawingTool = (t: string) => ['ink', 'rect', 'ellipse', 'line', 'arrow', 'redact', 'polygon'].includes(t)
 
   const computeScale = useCallback(
     (size: PageSize): number => {
@@ -735,6 +770,83 @@ export function PdfViewer() {
     return () => window.removeEventListener('click', onClick)
   }, [activeTool, stampImageData, computeScale, baseSize, tabId, addAnnotation, updateAnnotation])
 
+  // Clear pending polygon when tool changes away
+  useEffect(() => {
+    if (activeTool !== 'polygon') setPendingPolygon(null)
+  }, [activeTool])
+
+  // Polygon tool: click to add vertices, click near first to close, Enter to commit
+  useEffect(() => {
+    if (activeTool !== 'polygon') return
+
+    const commitPolygon = () => {
+      const poly = pendingPolyRef.current
+      if (!poly || poly.pts.length < 6) { setPendingPolygon(null); return }
+      const xs: number[] = [], ys: number[] = []
+      for (let i = 0; i < poly.pts.length; i += 2) { xs.push(poly.pts[i]); ys.push(poly.pts[i + 1]) }
+      const minX = Math.min(...xs), maxX = Math.max(...xs)
+      const minY = Math.min(...ys), maxY = Math.max(...ys)
+      const annot = addAnnotation(tabId, 'polygon', poly.pageIndex, [{ x: minX, y: minY, w: maxX - minX || 1, h: maxY - minY || 1 }])
+      updateAnnotation(tabId, annot.id, { polygonPoints: [...poly.pts], strokeWidth: activeStrokeWidth })
+      setPendingPolygon(null)
+    }
+
+    const onMouseMove = (e: MouseEvent) => {
+      const poly = pendingPolyRef.current
+      if (!poly) return
+      const target = e.target as Element
+      const pageEl = target.closest('[data-page]') as HTMLElement | null
+      if (!pageEl || parseInt(pageEl.dataset.page ?? '0') !== poly.pageIndex + 1) return
+      const pageRect = pageEl.getBoundingClientRect()
+      const scale = computeScale(baseSize)
+      const pdfX = (e.clientX - pageRect.left) / scale
+      const pdfY = baseSize.height - (e.clientY - pageRect.top) / scale
+      setPendingPolygon(prev => prev ? { ...prev, liveX: pdfX, liveY: pdfY } : null)
+    }
+
+    const onClick = (e: MouseEvent) => {
+      if ((e.target as Element).closest('[data-annot-id]')) return
+      const target = e.target as Element
+      const pageEl = target.closest('[data-page]') as HTMLElement | null
+      if (!pageEl) return
+      const pageNum = parseInt(pageEl.dataset.page ?? '0')
+      if (pageNum === 0) return
+      const pageRect = pageEl.getBoundingClientRect()
+      const scale = computeScale(baseSize)
+      const pdfX = (e.clientX - pageRect.left) / scale
+      const pdfY = baseSize.height - (e.clientY - pageRect.top) / scale
+      const poly = pendingPolyRef.current
+      if (!poly) {
+        setPendingPolygon({ pageIndex: pageNum - 1, pts: [pdfX, pdfY], liveX: pdfX, liveY: pdfY })
+      } else if (poly.pageIndex !== pageNum - 1) {
+        setPendingPolygon({ pageIndex: pageNum - 1, pts: [pdfX, pdfY], liveX: pdfX, liveY: pdfY })
+      } else {
+        // Check if clicking near first vertex to close
+        const firstScreenX = poly.pts[0] * scale + pageRect.left
+        const firstScreenY = (baseSize.height - poly.pts[1]) * scale + pageRect.top
+        const dist = Math.hypot(e.clientX - firstScreenX, e.clientY - firstScreenY)
+        if (poly.pts.length >= 6 && dist < 15) {
+          commitPolygon()
+        } else {
+          setPendingPolygon(prev => prev ? { ...prev, pts: [...prev.pts, pdfX, pdfY] } : null)
+        }
+      }
+    }
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Enter') { e.preventDefault(); commitPolygon() }
+    }
+
+    window.addEventListener('click', onClick)
+    window.addEventListener('mousemove', onMouseMove)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('click', onClick)
+      window.removeEventListener('mousemove', onMouseMove)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [activeTool, computeScale, baseSize, tabId, addAnnotation, updateAnnotation])
+
   // Click to place note or freetext
   useEffect(() => {
     if (activeTool !== 'note' && activeTool !== 'freetext') return
@@ -850,6 +962,9 @@ export function PdfViewer() {
       )}
       {drawState && drawState.pageIndex === pageNum - 1 && (
         <DrawingPreview draw={drawState} tool={activeTool} color={activeColor} opacity={activeOpacity} strokeWidth={activeStrokeWidth} pageWidthPt={baseSize.width} pageHeightPt={baseSize.height} scale={scale} />
+      )}
+      {pendingPolygon && pendingPolygon.pageIndex === pageNum - 1 && (
+        <PolygonPreview pts={pendingPolygon.pts} liveX={pendingPolygon.liveX} liveY={pendingPolygon.liveY} color={activeColor} opacity={activeOpacity} strokeWidth={activeStrokeWidth} pageWidthPt={baseSize.width} pageHeightPt={baseSize.height} scale={scale} />
       )}
     </div>
   )

@@ -408,6 +408,26 @@ export function AnnotationLayer({ tabId, pageIndex, pageWidthPt, pageHeightPt, s
       case 'arrow':
         el = <ArrowAnnotation annot={annot} pageHeightPt={pageHeightPt} scale={scale} />
         break
+      case 'polygon': {
+        const pts = annot.polygonPoints
+        if (!pts || pts.length < 6) return null
+        const pointsStr = []
+        for (let i = 0; i < pts.length; i += 2) {
+          const { x, y } = pdfToSvg(pts[i], pts[i + 1], pageHeightPt, scale)
+          pointsStr.push(`${x},${y}`)
+        }
+        el = (
+          <polygon
+            points={pointsStr.join(' ')}
+            fill="none"
+            stroke={annot.color}
+            strokeOpacity={annot.opacity}
+            strokeWidth={annot.strokeWidth ?? 2}
+            strokeLinejoin="round"
+          />
+        )
+        break
+      }
       default:
         return null
     }

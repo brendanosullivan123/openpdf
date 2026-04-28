@@ -27,7 +27,7 @@ export interface InkStroke {
   points: number[]  // flat array: [x0,y0, x1,y1, ...]
 }
 
-export type AnnotationType = 'highlight' | 'underline' | 'strikethrough' | 'note' | 'freetext' | 'ink' | 'rect' | 'ellipse' | 'line' | 'arrow' | 'redact' | 'image' | 'link'
+export type AnnotationType = 'highlight' | 'underline' | 'strikethrough' | 'note' | 'freetext' | 'ink' | 'rect' | 'ellipse' | 'line' | 'arrow' | 'redact' | 'image' | 'link' | 'polygon'
 export type ToolType = 'select' | AnnotationType | 'signature' | 'stamp'
 
 export interface SearchMatch {
@@ -54,5 +54,7 @@ export interface Annotation {
   imageMimeType?: 'image/png' | 'image/jpeg'
   // For link annotations
   uri?: string
+  // For polygon annotations
+  polygonPoints?: number[]  // flat [x0,y0,x1,y1,...] in PDF coords (closed polygon)
   createdAt: number
 }

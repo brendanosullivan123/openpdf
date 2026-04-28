@@ -85,6 +85,7 @@ function subtype(type: Annotation['type']): string {
     case 'redact': return 'Square'
     case 'image': return ''  // handled separately via page.drawImage
     case 'link': return 'Link'
+    case 'polygon': return 'Polygon'
   }
 }
 
@@ -293,6 +294,24 @@ export async function saveAnnotations(
         break
       }
 
+      // ── Polygon ──────────────────────────────────────────────────────────
+      case 'polygon': {
+        const pts = annot.polygonPoints
+        const rect = annot.rects[0]
+        if (!pts || pts.length < 6 || !rect) break
+        pushAnnot(pdfDoc, page, [
+          ['Type', PDFName.of('Annot')],
+          ['Subtype', PDFName.of('Polygon')],
+          ['Rect', rectEntry(pdfDoc, rect)],
+          ['Vertices', pdfDoc.context.obj(pts)],
+          ['C', colorArray],
+          ['CA', PDFNumber.of(annot.opacity)],
+          ['F', PDFNumber.of(4)],
+          ['BS', pdfDoc.context.obj({ Type: PDFName.of('Border'), S: PDFName.of('S'), W: PDFNumber.of(sw) })]
+        ])
+        break
+      }
+
       // ── Line / Arrow ─────────────────────────────────────────────────────
       case 'line':
       case 'arrow': {
@@ -455,6 +474,18 @@ export async function flattenAndSave(
           for (let i = 0; i < pts.length - 2; i += 2) {
             page.drawLine({ start: { x: pts[i], y: pts[i + 1] }, end: { x: pts[i + 2], y: pts[i + 3] }, thickness: sw, color, opacity: annot.opacity })
           }
+        }
+        break
+      }
+      case 'polygon': {
+        const pts = annot.polygonPoints
+        if (!pts || pts.length < 6) break
+        const n = pts.length / 2
+        for (let i = 0; i < n; i++) {
+          const x1 = pts[i * 2], y1 = pts[i * 2 + 1]
+          const j = (i + 1) % n
+          const x2 = pts[j * 2], y2 = pts[j * 2 + 1]
+          page.drawLine({ start: { x: x1, y: y1 }, end: { x: x2, y: y2 }, thickness: sw, color, opacity: annot.opacity })
         }
         break
       }
