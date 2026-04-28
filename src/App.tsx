@@ -27,6 +27,26 @@ import { OcrPagePreviewModal } from './components/OcrPagePreviewModal'
 import { RecoveryDialog } from './components/RecoveryDialog'
 import { saveRecovery, loadRecoveries, clearRecovery, clearAllRecoveries, type RecoveryEntry } from './utils/recoveryStore'
 
+function generateXfdf(values: Record<string, string | boolean>): string {
+  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  const fields = Object.entries(values)
+    .map(([n, v]) => `    <field name="${esc(n)}">\n      <value>${esc(String(v))}</value>\n    </field>`)
+    .join('\n')
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<xfdf xmlns="http://ns.adobe.com/xfdf/" xml:space="preserve">\n  <fields>\n${fields}\n  </fields>\n</xfdf>`
+}
+
+function parseXfdf(xml: string): Record<string, string | boolean> {
+  const doc = new DOMParser().parseFromString(xml, 'text/xml')
+  const result: Record<string, string | boolean> = {}
+  for (const field of Array.from(doc.getElementsByTagName('field'))) {
+    const name = field.getAttribute('name')
+    const val = field.getElementsByTagName('value')[0]?.textContent ?? ''
+    if (!name) continue
+    result[name] = val === 'true' ? true : val === 'false' ? false : val
+  }
+  return result
+}
+
 function parsePageRanges(input: string, numPages: number): { label: string; indices: number[] }[] {
   const parts = input.split(',').map((s) => s.trim()).filter(Boolean)
   const result: { label: string; indices: number[] }[] = []
@@ -561,22 +581,30 @@ ${pagesHtml}
     const values = getFormValues(activeTabId)
     if (Object.keys(values).length === 0) { window.alert('No form data to export.'); return }
     const tabData = activeTabData()
-    const bytes = new TextEncoder().encode(JSON.stringify(values, null, 2))
+    const baseName = tabData?.fileName.replace(/\.pdf$/i, '') ?? 'formdata'
     const savePath = await save({
-      defaultPath: tabData?.fileName.replace(/\.pdf$/i, '.formdata.json') ?? 'formdata.json',
-      filters: [{ name: 'JSON Files', extensions: ['json'] }]
+      defaultPath: baseName + '.xfdf',
+      filters: [
+        { name: 'XFDF Form Data', extensions: ['xfdf'] },
+        { name: 'JSON', extensions: ['json'] },
+      ]
     })
-    if (savePath) await invoke('write_file', { path: savePath, data: Array.from(bytes) })
+    if (!savePath) return
+    const isJson = savePath.toLowerCase().endsWith('.json')
+    const text = isJson ? JSON.stringify(values, null, 2) : generateXfdf(values)
+    await invoke('write_file', { path: savePath, data: Array.from(new TextEncoder().encode(text)) })
   }
 
   const handleImportFormData = async () => {
     if (!activeTabId) return
-    const result = await open({ multiple: false, filters: [{ name: 'JSON Files', extensions: ['json'] }] })
+    const result = await open({ multiple: false, filters: [{ name: 'Form Data (XFDF / JSON)', extensions: ['xfdf', 'json'] }] })
     if (!result || typeof result !== 'string') return
     try {
       const raw = await invoke<number[]>('read_file', { path: result })
       const text = new TextDecoder().decode(new Uint8Array(raw))
-      const values: Record<string, string | boolean> = JSON.parse(text)
+      const values: Record<string, string | boolean> = result.toLowerCase().endsWith('.xfdf')
+        ? parseXfdf(text)
+        : JSON.parse(text)
       const { setValue } = useFormStore.getState()
       for (const [fieldName, value] of Object.entries(values)) {
         setValue(activeTabId, fieldName, value)
