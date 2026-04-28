@@ -44,6 +44,7 @@ const SECTIONS = [
       ['D', 'Freehand draw'],
       ['R', 'Rectangle'],
       ['E', 'Ellipse'],
+      ['O', 'Polygon'],
       ['L', 'Line'],
       ['A', 'Arrow'],
       ['G', 'Signature'],

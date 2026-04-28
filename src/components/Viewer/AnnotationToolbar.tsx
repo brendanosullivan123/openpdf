@@ -45,6 +45,7 @@ const TOOLS: { id: ToolType; emoji: string; title: string }[] = [
   { id: 'ink',           emoji: '✏️', title: 'Freehand draw (D)' },
   { id: 'rect',          emoji: '▭',  title: 'Rectangle (R)' },
   { id: 'ellipse',       emoji: '◯',  title: 'Ellipse (E)' },
+  { id: 'polygon',       emoji: '⬠',  title: 'Polygon (O)' },
   { id: 'line',          emoji: '╱',  title: 'Line (L)' },
   { id: 'arrow',         emoji: '→',  title: 'Arrow (A)' },
   { id: 'signature',     emoji: '✍️', title: 'Signature (G)' },
@@ -59,7 +60,7 @@ export function AnnotationToolbar() {
   const { activeTool, activeColor, activeOpacity, activeStrokeWidth, activeFontSize, setActiveTool, setActiveColor, setActiveOpacity, setActiveStrokeWidth, setActiveFontSize, setStamp, getAnnotations, updateAnnotation } = useAnnotationStore()
   const { activeTabId } = useDocumentStore()
   const { selectedAnnotId } = useUIStore()
-  const inkActive = activeTool === 'ink' || activeTool === 'rect' || activeTool === 'line' || activeTool === 'arrow'
+  const inkActive = activeTool === 'ink' || activeTool === 'rect' || activeTool === 'ellipse' || activeTool === 'polygon' || activeTool === 'line' || activeTool === 'arrow'
   const [initialsValue, setInitialsValue] = useState('')
   const [customStampValue, setCustomStampValue] = useState('')
 
