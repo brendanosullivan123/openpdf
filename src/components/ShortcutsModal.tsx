@@ -45,6 +45,7 @@ const SECTIONS = [
       ['R', 'Rectangle'],
       ['E', 'Ellipse'],
       ['O', 'Polygon'],
+      ['K', 'Link area'],
       ['L', 'Line'],
       ['A', 'Arrow'],
       ['G', 'Signature'],

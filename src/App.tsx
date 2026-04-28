@@ -881,6 +881,7 @@ ${pagesHtml}
         if (e.key === 'i' || e.key === 'I') setActiveTool('image')
         if (e.key === 'b' || e.key === 'B') setActiveTool('stamp')
         if (e.key === 'o' || e.key === 'O') setActiveTool('polygon')
+        if (e.key === 'k' || e.key === 'K') setActiveTool('link')
       }
     }
     window.addEventListener('keydown', handleKey)

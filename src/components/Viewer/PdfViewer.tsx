@@ -93,13 +93,16 @@ function DrawingPreview({
     const s = toS(draw.startPdfX, draw.startPdfY)
     const e = toS(draw.endPdfX, draw.endPdfY)
 
-    if (tool === 'rect' || tool === 'redact') {
+    if (tool === 'rect' || tool === 'redact' || tool === 'link') {
       const x = Math.min(s.x, e.x)
       const y = Math.min(s.y, e.y)
       const w = Math.abs(e.x - s.x)
       const h = Math.abs(e.y - s.y)
       if (tool === 'redact') {
         return <rect x={x} y={y} width={w} height={h} fill="#000000" fillOpacity={0.7} />
+      }
+      if (tool === 'link') {
+        return <rect x={x} y={y} width={w} height={h} fill="#2563eb" fillOpacity={0.12} stroke="#2563eb" strokeOpacity={0.8} strokeWidth={1.5} strokeDasharray="4 2" />
       }
       return (
         <rect x={x} y={y} width={w} height={h}
@@ -218,7 +221,7 @@ export function PdfViewer() {
 
   const activeStrokeWidth = 2
 
-  const isDrawingTool = (t: string) => ['ink', 'rect', 'ellipse', 'line', 'arrow', 'redact', 'polygon'].includes(t)
+  const isDrawingTool = (t: string) => ['ink', 'rect', 'ellipse', 'line', 'arrow', 'redact', 'polygon', 'link'].includes(t)
 
   const computeScale = useCallback(
     (size: PageSize): number => {
@@ -641,6 +644,18 @@ export function PdfViewer() {
             x: minX, y: minY, w: maxX - minX || 1, h: maxY - minY || 1
           }])
           updateAnnotation(tabId, annot.id, { inkStrokes: allStrokes, strokeWidth: activeStrokeWidth })
+        }
+      } else if (activeTool === 'link') {
+        const x = Math.min(drawState.startPdfX, drawState.endPdfX)
+        const y = Math.min(drawState.startPdfY, drawState.endPdfY)
+        const w = Math.abs(drawState.endPdfX - drawState.startPdfX)
+        const h = Math.abs(drawState.endPdfY - drawState.startPdfY)
+        if (w > 2 && h > 2) {
+          const url = window.prompt('Enter URL for this link:')
+          if (url?.trim()) {
+            const annot = addAnnotation(tabId, 'link', drawState.pageIndex, [{ x, y, w, h }])
+            updateAnnotation(tabId, annot.id, { uri: url.trim(), color: '#2563eb', opacity: 1 })
+          }
         }
       } else if (activeTool === 'rect' || activeTool === 'ellipse' || activeTool === 'redact') {
         const x = Math.min(drawState.startPdfX, drawState.endPdfX)
