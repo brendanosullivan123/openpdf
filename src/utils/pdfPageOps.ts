@@ -1,4 +1,4 @@
-import { PDFDocument, degrees, StandardFonts, rgb, PDFName, PDFNumber, PDFString, PDFRef, PDFDict, PDFTextField, PDFCheckBox } from 'pdf-lib'
+import { PDFDocument, degrees, StandardFonts, rgb, PDFName, PDFNumber, PDFString, PDFRef, PDFDict, PDFTextField, PDFCheckBox, PDFArray } from 'pdf-lib'
 
 const PAGE_SIZES: Record<string, [number, number]> = {
   Letter: [612, 792],
@@ -155,6 +155,66 @@ export interface SanitizeOptions {
   removeJavaScript: boolean
   removeAttachments: boolean
   clearFormData: boolean
+}
+
+export async function addFileAttachment(
+  bytes: Uint8Array,
+  fileName: string,
+  fileBytes: Uint8Array,
+  mimeType = 'application/octet-stream'
+): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(bytes)
+  const ctx = doc.context
+
+  // Embedded file stream
+  const efStream = ctx.stream(fileBytes, {
+    Type: PDFName.of('EmbeddedFile'),
+    Subtype: PDFName.of(mimeType.replace('/', '#2F')),
+    Length: PDFNumber.of(fileBytes.byteLength),
+  })
+  const efRef = ctx.register(efStream)
+
+  // File specification dictionary
+  const fileSpec = ctx.obj({
+    Type: PDFName.of('Filespec'),
+    F: PDFString.of(fileName),
+    UF: PDFString.of(fileName),
+    EF: ctx.obj({ F: efRef }),
+  })
+  const fileSpecRef = ctx.register(fileSpec)
+
+  const catalog = doc.catalog
+
+  // Get or create /Names dict in catalog
+  let namesDict = catalog.get(PDFName.of('Names'))
+  if (!(namesDict instanceof PDFDict)) {
+    const ref = ctx.register(ctx.obj({}))
+    catalog.set(PDFName.of('Names'), ref)
+    namesDict = ctx.lookup(ref, PDFDict) as PDFDict
+  }
+  const nd = namesDict as PDFDict
+
+  // Get or create /EmbeddedFiles name tree
+  let efTree = nd.get(PDFName.of('EmbeddedFiles'))
+  if (!(efTree instanceof PDFDict)) {
+    const ref = ctx.register(ctx.obj({ Names: ctx.obj([]) }))
+    nd.set(PDFName.of('EmbeddedFiles'), ref)
+    efTree = ctx.lookup(ref, PDFDict) as PDFDict
+  }
+
+  const et = efTree as PDFDict
+  // Get or create /Names array in the EmbeddedFiles tree
+  let efNamesArr = et.get(PDFName.of('Names'))
+  if (!(efNamesArr instanceof PDFArray)) {
+    const arr = ctx.obj([]) as PDFArray
+    et.set(PDFName.of('Names'), arr)
+    efNamesArr = arr
+  }
+
+  ;(efNamesArr as PDFArray).push(PDFString.of(fileName))
+  ;(efNamesArr as PDFArray).push(fileSpecRef)
+
+  return doc.save()
 }
 
 export async function sanitizePdf(bytes: Uint8Array, opts: SanitizeOptions): Promise<Uint8Array> {

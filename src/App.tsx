@@ -108,11 +108,19 @@ export default function App() {
     canvas.height = viewport.height
     await page.render({ canvasContext: canvas.getContext('2d')!, viewport }).promise
     page.cleanup()
-    const dataUrl = canvas.toDataURL('image/png')
+    const savePath = await save({
+      defaultPath: `page-${pageNum}.png`,
+      filters: [
+        { name: 'PNG Image', extensions: ['png'] },
+        { name: 'JPEG Image', extensions: ['jpg'] },
+      ]
+    })
+    if (!savePath) return
+    const isJpeg = savePath.toLowerCase().endsWith('.jpg') || savePath.toLowerCase().endsWith('.jpeg')
+    const dataUrl = canvas.toDataURL(isJpeg ? 'image/jpeg' : 'image/png', isJpeg ? 0.92 : undefined)
     const base64 = dataUrl.split(',')[1]
     const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
-    const savePath = await save({ defaultPath: `page-${pageNum}.png`, filters: [{ name: 'PNG Images', extensions: ['png'] }] })
-    if (savePath) await invoke('write_file', { path: savePath, data: Array.from(bytes) })
+    await invoke('write_file', { path: savePath, data: Array.from(bytes) })
   }
 
   const handleExportAllPng = async () => {
