@@ -89,3 +89,32 @@ body,
 .toolbar-btn, button, aside, .pdf-text-layer {
   transition: background-color 0.15s ease, color 0.15s ease;
 }
+
+/* Print: hide all UI chrome, show only PDF pages */
+@media print {
+  [data-no-print], nav, header, aside, .toolbar-btn {
+    display: none !important;
+  }
+  html, body, #root {
+    overflow: visible !important;
+    height: auto !important;
+  }
+  .pdf-viewer-container {
+    overflow: visible !important;
+    height: auto !important;
+    background: white !important;
+    transform: none !important;
+  }
+  .pdf-text-layer {
+    display: none;
+  }
+  /* Each PDF page on its own print page */
+  [data-page] {
+    break-after: page;
+    box-shadow: none !important;
+    margin: 0 !important;
+  }
+  [data-page]:last-child {
+    break-after: avoid;
+  }
+}

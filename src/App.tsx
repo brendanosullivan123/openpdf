@@ -909,12 +909,12 @@ ${pagesHtml}
     <div
       className={`flex flex-col h-full bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 ${themeClass} ${theme === 'sepia' ? 'sepia-mode' : ''}`}
     >
-      {!presentationMode && <TabBar onOpen={handleOpen} />}
-      {!presentationMode && <Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportAllPng={handleExportAllPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} onWatermark={handleWatermark} onHeaderFooter={handleHeaderFooter} onImagesToPdf={handleImagesToPdf} onRemoveMetadata={handleRemoveMetadata} onSplitPages={handleSplitPages} onResetForm={handleResetForm} onRemovePassword={handleRemovePassword} onFullscreen={handleFullscreen} onExportAnnotations={handleExportAnnotations} onImportAnnotations={handleImportAnnotations} onShowShortcuts={() => setShortcutsOpen(true)} onOcr={handleOcr} onProperties={() => setPropertiesOpen(true)} onCompress={handleCompressPdf} onExportFormData={handleExportFormData} onImportFormData={handleImportFormData} onResizePages={handleResizePages} onSanitize={() => setSanitizeOpen(true)} onBatesNumbers={() => setBatesOpen(true)} onExportRtf={handleExportRtf} onExportHtml={handleExportHtml} />}
-      {!presentationMode && activeDoc() && <AnnotationToolbar />}
+      {!presentationMode && <div data-no-print><TabBar onOpen={handleOpen} /></div>}
+      {!presentationMode && <div data-no-print><Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportAllPng={handleExportAllPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} onWatermark={handleWatermark} onHeaderFooter={handleHeaderFooter} onImagesToPdf={handleImagesToPdf} onRemoveMetadata={handleRemoveMetadata} onSplitPages={handleSplitPages} onResetForm={handleResetForm} onRemovePassword={handleRemovePassword} onFullscreen={handleFullscreen} onExportAnnotations={handleExportAnnotations} onImportAnnotations={handleImportAnnotations} onShowShortcuts={() => setShortcutsOpen(true)} onOcr={handleOcr} onProperties={() => setPropertiesOpen(true)} onCompress={handleCompressPdf} onExportFormData={handleExportFormData} onImportFormData={handleImportFormData} onResizePages={handleResizePages} onSanitize={() => setSanitizeOpen(true)} onBatesNumbers={() => setBatesOpen(true)} onExportRtf={handleExportRtf} onExportHtml={handleExportHtml} /></div>}
+      {!presentationMode && activeDoc() && <div data-no-print><AnnotationToolbar /></div>}
       <div className="flex flex-1 overflow-hidden">
         {!presentationMode && (
-          <>
+          <div data-no-print className="flex shrink-0 overflow-hidden">
             <div style={{ width: sidebarWidth, flexShrink: 0 }} className="overflow-hidden">
               <Sidebar onOcrPage={(pageNum) => setOcrPagePreview(pageNum)} />
             </div>
@@ -923,9 +923,9 @@ ${pagesHtml}
               onMouseDown={startSidebarResize}
               title="Drag to resize sidebar"
             />
-          </>
+          </div>
         )}
-        <main className="flex-1 overflow-hidden relative">
+        <main className="flex-1 overflow-hidden relative pdf-viewer-container">
           {activeDoc() ? <PdfViewer /> : <WelcomeScreen onOpen={handleOpen} onOpenPath={openFromPath} />}
           {presentationMode && (
             <button
@@ -938,7 +938,7 @@ ${pagesHtml}
           )}
         </main>
       </div>
-      {!presentationMode && <StatusBar />}
+      {!presentationMode && <div data-no-print><StatusBar /></div>}
       {batesOpen && activeDoc() && (
         <BatesModal
           totalPages={activeDoc()!.numPages}
