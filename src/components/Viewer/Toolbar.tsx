@@ -41,6 +41,7 @@ export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportAllPng, 
   const { activeTabId, activeMeta, activeDoc, setZoom } = useDocumentStore()
   const {
     searchVisible, searchQuery, setSearchVisible, setSearchQuery,
+    searchCaseSensitive, toggleSearchCaseSensitive,
     theme, setTheme, searchMatches, currentMatchIndex, setCurrentMatchIndex,
     viewRotation, rotateView, resetViewRotation, presentationMode, togglePresentationMode,
     viewMode, setViewMode
@@ -267,6 +268,12 @@ export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportAllPng, 
             className="text-sm px-2 py-0.5 border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700 w-44"
             aria-label="Search query"
           />
+          <button
+            onClick={toggleSearchCaseSensitive}
+            className={`toolbar-btn text-xs font-mono font-bold ${searchCaseSensitive ? 'bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300' : 'text-gray-400'}`}
+            title={searchCaseSensitive ? 'Case sensitive (click to disable)' : 'Case insensitive (click to enable)'}
+            aria-label="Toggle case sensitive search"
+          >Aa</button>
           {searchMatches.length > 0 && (
             <>
               <span className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">

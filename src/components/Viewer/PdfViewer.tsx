@@ -192,7 +192,7 @@ function PolygonPreview({ pts, liveX, liveY, color, opacity, strokeWidth, pageWi
 export function PdfViewer() {
   const { activeDoc, activeTabId, activeMeta, setZoom, setCurrentPage } = useDocumentStore()
   const { activeTool, activeColor, activeOpacity, addAnnotation, updateAnnotation, stampImageData } = useAnnotationStore()
-  const { searchQuery, searchVisible, searchMatches, currentMatchIndex, setSearchMatches, setCurrentMatchIndex, viewRotation, viewMode, layerRevision } = useUIStore()
+  const { searchQuery, searchVisible, searchCaseSensitive, searchMatches, currentMatchIndex, setSearchMatches, setCurrentMatchIndex, viewRotation, viewMode, layerRevision } = useUIStore()
   const pdfDoc = activeDoc()
   const meta = activeMeta()
   const tabId = activeTabId!
@@ -441,7 +441,7 @@ export function PdfViewer() {
     }
     let cancelled = false
     const t = setTimeout(async () => {
-      const query = searchQuery.toLowerCase()
+      const query = searchCaseSensitive ? searchQuery : searchQuery.toLowerCase()
       const tasks = Array.from({ length: pdfDoc.numPages }, (_, i) => i + 1).map(async (pageNum) => {
         const page = await pdfDoc.getPage(pageNum)
         const textContent = await page.getTextContent()
@@ -453,7 +453,7 @@ export function PdfViewer() {
         const itemStarts: number[] = []
         for (const item of items) {
           itemStarts.push(fullText.length)
-          fullText += item.str.toLowerCase()
+          fullText += searchCaseSensitive ? item.str : item.str.toLowerCase()
         }
 
         const pageMatches: SearchMatch[] = []
@@ -494,7 +494,7 @@ export function PdfViewer() {
       }
     }, 250)
     return () => { cancelled = true; clearTimeout(t) }
-  }, [searchQuery, searchVisible, pdfDoc, setSearchMatches, setCurrentMatchIndex])
+  }, [searchQuery, searchVisible, searchCaseSensitive, pdfDoc, setSearchMatches, setCurrentMatchIndex])
 
   // Scroll to current match when it changes
   useEffect(() => {

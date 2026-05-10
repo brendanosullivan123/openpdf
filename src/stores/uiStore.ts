@@ -7,6 +7,7 @@ interface UIState {
   activeSidebarTab: SidebarTab
   searchQuery: string
   searchVisible: boolean
+  searchCaseSensitive: boolean
   selectedAnnotId: string | null
   searchMatches: SearchMatch[]
   currentMatchIndex: number
@@ -23,6 +24,7 @@ interface UIState {
   setActiveSidebarTab: (tab: SidebarTab) => void
   setSearchQuery: (q: string) => void
   setSearchVisible: (v: boolean) => void
+  toggleSearchCaseSensitive: () => void
   setSelectedAnnotId: (id: string | null) => void
   setSearchMatches: (matches: SearchMatch[]) => void
   setCurrentMatchIndex: (i: number) => void
@@ -40,6 +42,7 @@ export const useUIStore = create<UIState>((set) => ({
   activeSidebarTab: 'thumbnails',
   searchQuery: '',
   searchVisible: false,
+  searchCaseSensitive: false,
   selectedAnnotId: null,
   searchMatches: [],
   currentMatchIndex: 0,
@@ -54,6 +57,7 @@ export const useUIStore = create<UIState>((set) => ({
   setActiveSidebarTab: (tab) => set({ activeSidebarTab: tab }),
   setSearchQuery: (searchQuery) => set({ searchQuery }),
   setSearchVisible: (searchVisible) => set({ searchVisible }),
+  toggleSearchCaseSensitive: () => set((s) => ({ searchCaseSensitive: !s.searchCaseSensitive })),
   setSelectedAnnotId: (selectedAnnotId) => set({ selectedAnnotId }),
   setSearchMatches: (searchMatches) => set({ searchMatches }),
   setCurrentMatchIndex: (currentMatchIndex) => set({ currentMatchIndex }),
