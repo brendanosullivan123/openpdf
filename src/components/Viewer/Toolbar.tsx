@@ -35,9 +35,10 @@ interface Props {
   onBatesNumbers: () => void
   onExportRtf: () => void
   onExportHtml: () => void
+  onExportDocx: () => void
 }
 
-export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportAllPng, onExportText, onPrint, onFullscreen, onFlatten, onWatermark, onHeaderFooter, onImagesToPdf, onRemoveMetadata, onSplitPages, onResetForm, onRemovePassword, onExportAnnotations, onImportAnnotations, onShowShortcuts, onOcr, onProperties, onCompress, onExportFormData, onImportFormData, onResizePages, onSanitize, onBatesNumbers, onExportRtf, onExportHtml }: Props) {
+export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportAllPng, onExportText, onPrint, onFullscreen, onFlatten, onWatermark, onHeaderFooter, onImagesToPdf, onRemoveMetadata, onSplitPages, onResetForm, onRemovePassword, onExportAnnotations, onImportAnnotations, onShowShortcuts, onOcr, onProperties, onCompress, onExportFormData, onImportFormData, onResizePages, onSanitize, onBatesNumbers, onExportRtf, onExportHtml, onExportDocx }: Props) {
   const { activeTabId, activeMeta, activeDoc, setZoom } = useDocumentStore()
   const {
     searchVisible, searchQuery, setSearchVisible, setSearchQuery,
@@ -129,6 +130,7 @@ export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportAllPng, 
         onBatesNumbers={onBatesNumbers}
         onExportRtf={onExportRtf}
         onExportHtml={onExportHtml}
+        onExportDocx={onExportDocx}
       />
 
       <div className="w-px h-5 bg-gray-300 dark:bg-gray-600 mx-1" />
@@ -302,7 +304,7 @@ export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportAllPng, 
   )
 }
 
-function ToolsMenu({ hasDoc, onMerge, onExportPng, onExportAllPng, onExportText, onFlatten, onWatermark, onHeaderFooter, onExportAnnotations, onImportAnnotations, onImagesToPdf, onRemoveMetadata, onSplitPages, onResetForm, onRemovePassword, onOcr, onProperties, onCompress, onExportFormData, onImportFormData, onResizePages, onSanitize, onBatesNumbers, onExportRtf, onExportHtml }: {
+function ToolsMenu({ hasDoc, onMerge, onExportPng, onExportAllPng, onExportText, onFlatten, onWatermark, onHeaderFooter, onExportAnnotations, onImportAnnotations, onImagesToPdf, onRemoveMetadata, onSplitPages, onResetForm, onRemovePassword, onOcr, onProperties, onCompress, onExportFormData, onImportFormData, onResizePages, onSanitize, onBatesNumbers, onExportRtf, onExportHtml, onExportDocx }: {
   hasDoc: boolean
   onMerge: () => void
   onExportPng: () => void
@@ -328,6 +330,7 @@ function ToolsMenu({ hasDoc, onMerge, onExportPng, onExportAllPng, onExportText,
   onBatesNumbers: () => void
   onExportRtf: () => void
   onExportHtml: () => void
+  onExportDocx: () => void
 }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -376,6 +379,7 @@ function ToolsMenu({ hasDoc, onMerge, onExportPng, onExportAllPng, onExportText,
           {item('Export all pages as PNG…', onExportAllPng, !hasDoc)}
           {item('Export text (.txt)', onExportText, !hasDoc)}
           {item('Export to Word (.rtf)…', onExportRtf, !hasDoc)}
+          {item('Export to Word (.docx)…', onExportDocx, !hasDoc)}
           {item('Export to HTML…', onExportHtml, !hasDoc)}
           {item('Export annotations (.json)', onExportAnnotations, !hasDoc)}
           {item('Import annotations (.json)…', onImportAnnotations, !hasDoc)}

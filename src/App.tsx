@@ -23,6 +23,7 @@ import { mergePdfs, addTextWatermark, imagesToPdf, removeMetadata, extractPages,
 import { BatesModal } from './components/BatesModal'
 import { SanitizeModal, type SanitizeOptions } from './components/SanitizeModal'
 import { detectScannedPages, runOcr, type OcrProgress } from './utils/ocrUtils'
+import { exportToDocx } from './utils/docxExport'
 import { OcrPagePreviewModal } from './components/OcrPagePreviewModal'
 import { RecoveryDialog } from './components/RecoveryDialog'
 import { saveRecovery, loadRecoveries, clearRecovery, clearAllRecoveries, type RecoveryEntry } from './utils/recoveryStore'
@@ -239,6 +240,18 @@ ${pagesHtml}
     const savePath = await save({
       defaultPath: tabData.fileName.replace(/\.pdf$/i, '.html'),
       filters: [{ name: 'HTML Files', extensions: ['html', 'htm'] }]
+    })
+    if (savePath) await invoke('write_file', { path: savePath, data: Array.from(bytes) })
+  }
+
+  const handleExportDocx = async () => {
+    const pdfDoc = activeDoc()
+    const tabData = activeTabData()
+    if (!pdfDoc || !tabData) return
+    const bytes = await exportToDocx(pdfDoc)
+    const savePath = await save({
+      defaultPath: tabData.fileName.replace(/\.pdf$/i, '.docx'),
+      filters: [{ name: 'Word Document', extensions: ['docx'] }]
     })
     if (savePath) await invoke('write_file', { path: savePath, data: Array.from(bytes) })
   }
@@ -924,7 +937,7 @@ ${pagesHtml}
       className={`flex flex-col h-full bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 ${themeClass} ${theme === 'sepia' ? 'sepia-mode' : ''}`}
     >
       {!presentationMode && <div data-no-print><TabBar onOpen={handleOpen} /></div>}
-      {!presentationMode && <div data-no-print><Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportAllPng={handleExportAllPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} onWatermark={handleWatermark} onHeaderFooter={handleHeaderFooter} onImagesToPdf={handleImagesToPdf} onRemoveMetadata={handleRemoveMetadata} onSplitPages={handleSplitPages} onResetForm={handleResetForm} onRemovePassword={handleRemovePassword} onFullscreen={handleFullscreen} onExportAnnotations={handleExportAnnotations} onImportAnnotations={handleImportAnnotations} onShowShortcuts={() => setShortcutsOpen(true)} onOcr={handleOcr} onProperties={() => setPropertiesOpen(true)} onCompress={handleCompressPdf} onExportFormData={handleExportFormData} onImportFormData={handleImportFormData} onResizePages={handleResizePages} onSanitize={() => setSanitizeOpen(true)} onBatesNumbers={() => setBatesOpen(true)} onExportRtf={handleExportRtf} onExportHtml={handleExportHtml} /></div>}
+      {!presentationMode && <div data-no-print><Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportAllPng={handleExportAllPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} onWatermark={handleWatermark} onHeaderFooter={handleHeaderFooter} onImagesToPdf={handleImagesToPdf} onRemoveMetadata={handleRemoveMetadata} onSplitPages={handleSplitPages} onResetForm={handleResetForm} onRemovePassword={handleRemovePassword} onFullscreen={handleFullscreen} onExportAnnotations={handleExportAnnotations} onImportAnnotations={handleImportAnnotations} onShowShortcuts={() => setShortcutsOpen(true)} onOcr={handleOcr} onProperties={() => setPropertiesOpen(true)} onCompress={handleCompressPdf} onExportFormData={handleExportFormData} onImportFormData={handleImportFormData} onResizePages={handleResizePages} onSanitize={() => setSanitizeOpen(true)} onBatesNumbers={() => setBatesOpen(true)} onExportRtf={handleExportRtf} onExportHtml={handleExportHtml} onExportDocx={handleExportDocx} /></div>}
       {!presentationMode && activeDoc() && <div data-no-print><AnnotationToolbar /></div>}
       <div className="flex flex-1 overflow-hidden">
         {!presentationMode && (
