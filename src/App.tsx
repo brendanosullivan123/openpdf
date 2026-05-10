@@ -48,6 +48,19 @@ function parseXfdf(xml: string): Record<string, string | boolean> {
 }
 
 function parsePageRanges(input: string, numPages: number): { label: string; indices: number[] }[] {
+  // Support "every:N" syntax — split into groups of N pages
+  const everyMatch = input.trim().match(/^every[:\s]+(\d+)$/i)
+  if (everyMatch) {
+    const n = Math.max(1, parseInt(everyMatch[1]))
+    const result: { label: string; indices: number[] }[] = []
+    for (let start = 1; start <= numPages; start += n) {
+      const end = Math.min(start + n - 1, numPages)
+      const indices: number[] = []
+      for (let i = start; i <= end; i++) indices.push(i - 1)
+      result.push({ label: `${start}_${end}`, indices })
+    }
+    return result
+  }
   const parts = input.split(',').map((s) => s.trim()).filter(Boolean)
   const result: { label: string; indices: number[] }[] = []
   for (const part of parts) {
@@ -459,7 +472,7 @@ ${pagesHtml}
     const bytes = activeBytes()
     if (!doc || !bytes) return
     const numPages = doc.numPages
-    const input = window.prompt(`Split pages (e.g. "1-3,5,7-${numPages}"):`, `1-${Math.ceil(numPages / 2)},${Math.ceil(numPages / 2) + 1}-${numPages}`)
+    const input = window.prompt(`Split pages into files.\n\nExamples:\n  "1-3,4-${numPages}" — two files\n  "every 2" — one file per 2 pages\n  "every 5" — every 5 pages\n\nEnter split spec:`, `every 1`)
     if (!input) return
     const ranges = parsePageRanges(input, numPages)
     if (!ranges.length) return
