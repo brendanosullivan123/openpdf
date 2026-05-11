@@ -351,6 +351,27 @@ export function ThumbnailSidebar({ onOcrPage }: Props) {
           </button>
           <button
             className="w-full text-left px-3 py-1.5 hover:bg-gray-100 dark:hover:bg-gray-700"
+            onClick={async () => {
+              const bytes = activeBytes()
+              if (!bytes || !pdfDoc) return
+              setBusy(true)
+              setCtxMenu(null)
+              try {
+                const pageNum = ctxMenu.pageNum
+                const page = await pdfDoc.getPage(pageNum)
+                const vp = page.getViewport({ scale: 1 })
+                page.cleanup()
+                // insertBlankPage(bytes, afterIndex, w, h): afterIndex = pageNum - 2 inserts before pageNum
+                const newBytes = await insertBlankPage(bytes, pageNum - 2, vp.width, vp.height)
+                await reloadFromBytes(tabId, newBytes)
+                markDirty(tabId, true)
+              } finally { setBusy(false) }
+            }}
+          >
+            Insert Blank Page Before
+          </button>
+          <button
+            className="w-full text-left px-3 py-1.5 hover:bg-gray-100 dark:hover:bg-gray-700"
             onClick={() => doInsertBlank(ctxMenu.pageNum)}
           >
             Insert Blank Page After
