@@ -6,6 +6,7 @@ import { useDocumentStore } from '../../stores/documentStore'
 import { useAnnotationStore } from '../../stores/annotationStore'
 import { useUIStore } from '../../stores/uiStore'
 import { cropPage, deletePage, rotatePage, reorderPages, insertBlankPage, insertPagesFrom } from '../../utils/pdfPageOps'
+import { CropModal } from '../CropModal'
 
 const THUMB_SCALE = 0.25
 
@@ -34,6 +35,7 @@ export function ThumbnailSidebar({ onOcrPage }: Props) {
   // Context menu state
   const [ctxMenu, setCtxMenu] = useState<CtxMenu | null>(null)
   const [busy, setBusy] = useState(false)
+  const [cropModalState, setCropModalState] = useState<{ pageNum: number; w: number; h: number } | null>(null)
 
   useEffect(() => {
     if (!pdfDoc) return
@@ -179,29 +181,23 @@ export function ThumbnailSidebar({ onOcrPage }: Props) {
   }
 
   const doCropPage = async (pageNum: number) => {
-    const bytes = activeBytes()
     const pdfDoc = activeDoc()
-    if (!bytes || !pdfDoc) return
+    if (!pdfDoc) return
     const page = await pdfDoc.getPage(pageNum)
     const vp = page.getViewport({ scale: 1 })
     page.cleanup()
-    const W = Math.round(vp.width)
-    const H = Math.round(vp.height)
-    const input = window.prompt(
-      `Crop page ${pageNum} (${W} × ${H} pt)\n\nEnter margins to cut: left, top, right, bottom\n(e.g. "0, 72, 0, 36" removes 1 inch from top, 0.5 inch from bottom)`,
-      '0, 0, 0, 0'
-    )
     setCtxMenu(null)
-    if (!input) return
-    const parts = input.split(',').map((s) => parseFloat(s.trim()))
-    if (parts.length !== 4 || parts.some(isNaN)) {
-      window.alert('Invalid input. Please enter four numbers separated by commas.')
-      return
-    }
-    const [left, top, right, bottom] = parts
+    setCropModalState({ pageNum, w: vp.width, h: vp.height })
+  }
+
+  const applyCrop = async (left: number, top: number, right: number, bottom: number) => {
+    if (!cropModalState) return
+    const bytes = activeBytes()
+    if (!bytes) return
     setBusy(true)
+    setCropModalState(null)
     try {
-      const newBytes = await cropPage(bytes, pageNum - 1, left, bottom, right, top)
+      const newBytes = await cropPage(bytes, cropModalState.pageNum - 1, left, bottom, right, top)
       await reloadFromBytes(tabId, newBytes)
       markDirty(tabId, true)
     } finally {
@@ -255,6 +251,7 @@ export function ThumbnailSidebar({ onOcrPage }: Props) {
   const currentPage = meta?.currentPage ?? 1
 
   return (
+    <>
     <div ref={containerRef} className="flex flex-col items-center gap-1 py-2 px-1 relative select-none">
       {busy && (
         <div className="absolute inset-0 flex items-center justify-center bg-white/70 dark:bg-gray-800/70 z-40">
@@ -404,5 +401,15 @@ export function ThumbnailSidebar({ onOcrPage }: Props) {
         </div>
       )}
     </div>
+    {cropModalState && (
+      <CropModal
+        pageNum={cropModalState.pageNum}
+        pageWidth={cropModalState.w}
+        pageHeight={cropModalState.h}
+        onApply={applyCrop}
+        onClose={() => setCropModalState(null)}
+      />
+    )}
+    </>
   )
 }
