@@ -26,6 +26,7 @@ import { WatermarkModal } from './components/WatermarkModal'
 import { HeaderFooterModal } from './components/HeaderFooterModal'
 import { ResizePagesModal } from './components/ResizePagesModal'
 import { SplitPagesModal } from './components/SplitPagesModal'
+import { GoToPageModal } from './components/GoToPageModal'
 import { detectScannedPages, runOcr, type OcrProgress } from './utils/ocrUtils'
 import { exportToDocx } from './utils/docxExport'
 import { OcrPagePreviewModal } from './components/OcrPagePreviewModal'
@@ -102,6 +103,7 @@ export default function App() {
   const [headerFooterOpen, setHeaderFooterOpen] = useState(false)
   const [resizePagesOpen, setResizePagesOpen] = useState(false)
   const [splitPagesOpen, setSplitPagesOpen] = useState(false)
+  const [goToPageOpen, setGoToPageOpen] = useState(false)
 
   // OCR state
   const [ocrProgress, setOcrProgress] = useState<OcrProgress | null>(null)
@@ -870,19 +872,8 @@ ${pagesHtml}
       if (e.key === 'F4') { e.preventDefault(); toggleSidebar() }
       if (mod && e.shiftKey && (e.key === 'N' || e.key === 'n')) {
         e.preventDefault()
-        if (!activeTabId) return
-        const numPages = activeDoc()?.numPages ?? 0
-        const raw = window.prompt(`Go to page (1–${numPages}):`)
-        if (!raw) return
-        const n = parseInt(raw)
-        if (!isNaN(n) && n >= 1 && n <= numPages) {
-          if (viewMode === 'single' && activeTabId) {
-            useDocumentStore.getState().setCurrentPage(activeTabId, n)
-          } else {
-            const el = document.querySelector(`[data-page="${n}"]`) as HTMLElement | null
-            el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-          }
-        }
+        if (!activeTabId || !activeDoc()) return
+        setGoToPageOpen(true)
       }
       if (mod && e.shiftKey && (e.key === 'S' || e.key === 's')) { e.preventDefault(); handleSave(true) }
       else if (mod && e.key === 's') { e.preventDefault(); handleSave(false) }
@@ -1120,6 +1111,21 @@ ${pagesHtml}
           numPages={activeDoc()!.numPages}
           onApply={applySplitPages}
           onClose={() => setSplitPagesOpen(false)}
+        />
+      )}
+      {goToPageOpen && activeDoc() && (
+        <GoToPageModal
+          numPages={activeDoc()!.numPages}
+          currentPage={activeMeta()?.currentPage ?? 1}
+          onGo={(n) => {
+            if (viewMode === 'single' && activeTabId) {
+              useDocumentStore.getState().setCurrentPage(activeTabId, n)
+            } else {
+              const el = document.querySelector(`[data-page="${n}"]`) as HTMLElement | null
+              el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+            }
+          }}
+          onClose={() => setGoToPageOpen(false)}
         />
       )}
     </div>

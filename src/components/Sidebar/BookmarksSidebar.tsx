@@ -14,26 +14,34 @@ export function BookmarksSidebar() {
   const pdfDoc = useDocumentStore((s) => s.docs[s.activeTabId ?? '']?.pdfDoc ?? null)
   const [outline, setOutline] = useState<OutlineItem[]>([])
   const [busy, setBusy] = useState(false)
+  const [addingTitle, setAddingTitle] = useState<string | null>(null)
 
   useEffect(() => {
     if (!pdfDoc) { setOutline([]); return }
     pdfDoc.getOutline().then((items: OutlineItem[] | null) => setOutline(items ?? []))
   }, [pdfDoc])
 
-  const handleAddBookmark = async () => {
+  const beginAdd = () => {
+    const meta = activeMeta()
+    if (!meta || !activeTabId) return
+    setAddingTitle(`Page ${meta.currentPage}`)
+  }
+
+  const commitAdd = async () => {
+    if (addingTitle === null) return
+    const title = addingTitle.trim()
+    setAddingTitle(null)
+    if (!title) return
     const bytes = activeBytes()
     const meta = activeMeta()
     if (!bytes || !meta || !activeTabId) return
-    const pageNum = meta.currentPage
-    const title = window.prompt(`Bookmark name for page ${pageNum}:`, `Page ${pageNum}`)
-    if (!title) return
     setBusy(true)
     try {
-      const newBytes = await addBookmark(bytes, pageNum - 1, title)
+      const newBytes = await addBookmark(bytes, meta.currentPage - 1, title)
       await reloadFromBytes(activeTabId, newBytes)
       markDirty(activeTabId, true)
-    } catch (e) {
-      window.alert(`Failed to add bookmark: ${e}`)
+    } catch {
+      // silently ignore bookmark write errors
     } finally {
       setBusy(false)
     }
@@ -44,14 +52,29 @@ export function BookmarksSidebar() {
       <div className="flex items-center justify-between px-2 py-1 border-b border-gray-200 dark:border-gray-700 shrink-0">
         <span className="text-xs text-gray-500 dark:text-gray-400 font-medium">Bookmarks</span>
         <button
-          onClick={handleAddBookmark}
-          disabled={busy || !activeTabId}
+          onClick={beginAdd}
+          disabled={busy || !activeTabId || addingTitle !== null}
           className="text-xs px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-900 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-800 disabled:opacity-40"
           title="Add bookmark at current page"
         >
           + Add
         </button>
       </div>
+      {addingTitle !== null && (
+        <div className="flex items-center gap-1 px-2 py-1 border-b border-gray-200 dark:border-gray-700 shrink-0">
+          <input
+            autoFocus
+            type="text"
+            value={addingTitle}
+            onChange={(e) => setAddingTitle(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') commitAdd(); if (e.key === 'Escape') setAddingTitle(null) }}
+            className="flex-1 text-xs px-1.5 py-0.5 border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700"
+            placeholder="Bookmark name…"
+          />
+          <button onClick={commitAdd} className="text-xs text-blue-600 dark:text-blue-400 font-medium px-1 hover:text-blue-800">✓</button>
+          <button onClick={() => setAddingTitle(null)} className="text-xs text-gray-400 hover:text-gray-600 px-1">✕</button>
+        </div>
+      )}
 
       <div className="flex-1 overflow-y-auto py-1">
         {outline.length === 0 ? (
