@@ -46,7 +46,7 @@ export function FormLayer({ tabId, pageIndex, pdfDoc, pageHeightPt, scale }: Pro
       })
     })
     return () => { cancelled = true }
-  }, [pdfDoc, pageIndex])
+  }, [pdfDoc, pageIndex, tabId])
 
   if (widgets.length === 0) return null
 

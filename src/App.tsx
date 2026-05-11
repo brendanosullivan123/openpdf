@@ -347,9 +347,9 @@ ${pagesHtml}
   const applyWatermark = async (text: string, opacity: number) => {
     setWatermarkOpen(false)
     const bytes = activeBytes()
+    const tabData = activeTabData()
     if (!bytes) return
     const result = await addTextWatermark(bytes, text, { opacity })
-    const tabData = activeTabData()
     const savePath = await save({
       defaultPath: tabData?.fileName.replace(/\.pdf$/i, '_watermark.pdf') ?? 'watermark.pdf',
       filters: [{ name: 'PDF Files', extensions: ['pdf'] }]
@@ -365,9 +365,9 @@ ${pagesHtml}
   const applyHeaderFooter = async (text: string, position: string) => {
     setHeaderFooterOpen(false)
     const bytes = activeBytes()
+    const tabData = activeTabData()
     if (!bytes) return
     const result = await addHeaderFooter(bytes, text, { position })
-    const tabData = activeTabData()
     const savePath = await save({
       defaultPath: tabData?.fileName.replace(/\.pdf$/i, '_header.pdf') ?? 'header.pdf',
       filters: [{ name: 'PDF Files', extensions: ['pdf'] }]

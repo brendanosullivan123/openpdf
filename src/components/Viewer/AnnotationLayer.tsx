@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { open } from '@tauri-apps/plugin-dialog'
 import { useAnnotationStore } from '../../stores/annotationStore'
 import { useUIStore } from '../../stores/uiStore'
+import { useDocumentStore } from '../../stores/documentStore'
 import { AnnotationContextMenu } from './AnnotationContextMenu'
 import { LinkUrlModal } from '../LinkUrlModal'
 import type { Annotation, AnnotRect } from '@shared/types'
@@ -500,8 +501,10 @@ export function AnnotationLayer({ tabId, pageIndex, pageWidthPt, pageHeightPt, s
               ? [{ label: 'Replace image…', action: async () => {
                   const result = await open({ multiple: false, filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg'] }] })
                   if (!result) return
+                  if (useDocumentStore.getState().activeTabId !== tabId) return
                   const path = Array.isArray(result) ? result[0] : result
                   const raw = await invoke<number[]>('read_file', { path })
+                  if (useDocumentStore.getState().activeTabId !== tabId) return
                   const bytes = new Uint8Array(raw)
                   const lower = path.toLowerCase()
                   const mimeType = lower.endsWith('.jpg') || lower.endsWith('.jpeg') ? 'image/jpeg' : 'image/png'
