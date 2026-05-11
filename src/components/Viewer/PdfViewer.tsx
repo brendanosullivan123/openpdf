@@ -8,6 +8,7 @@ import { getLayerConfig } from '../../utils/layerConfig'
 import { AnnotationLayer } from './AnnotationLayer'
 import { SearchHighlightLayer } from './SearchHighlightLayer'
 import { FormLayer } from './FormLayer'
+import { NativeLinkLayer } from './NativeLinkLayer'
 import { SignaturePad } from './SignaturePad'
 import { AnnotationContextMenu } from './AnnotationContextMenu'
 import type { Annotation, InkStroke, SearchMatch, AnnotRect } from '@shared/types'
@@ -972,6 +973,7 @@ export function PdfViewer() {
       )}
       <AnnotationLayer tabId={tabId} pageIndex={pageNum - 1} pageWidthPt={baseSize.width} pageHeightPt={baseSize.height} scale={scale} onAnnotEdit={handleAnnotEdit} />
       <FormLayer tabId={tabId} pageIndex={pageNum - 1} pdfDoc={pdfDoc} pageHeightPt={baseSize.height} scale={scale} />
+      <NativeLinkLayer pageIndex={pageNum - 1} pdfDoc={pdfDoc} pageHeightPt={baseSize.height} scale={scale} />
       {searchVisible && searchMatches.length > 0 && (
         <SearchHighlightLayer pageIndex={pageNum - 1} matches={searchMatches} currentMatchIndex={currentMatchIndex} pageWidthPt={baseSize.width} pageHeightPt={baseSize.height} scale={scale} />
       )}
