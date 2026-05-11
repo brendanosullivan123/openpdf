@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 
@@ -15,6 +15,12 @@ interface LinkAnnotation {
   newWindow?: boolean
 }
 
+interface LinkToast {
+  url: string
+  x: number
+  y: number
+}
+
 const LINK_TYPE = 2
 
 interface Props {
@@ -26,6 +32,8 @@ interface Props {
 
 export function NativeLinkLayer({ pageIndex, pdfDoc, pageHeightPt, scale }: Props) {
   const [links, setLinks] = useState<LinkAnnotation[]>([])
+  const [toast, setToast] = useState<LinkToast | null>(null)
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const { activeTabId } = useDocumentStore()
   const { viewMode } = useUIStore()
 
@@ -42,14 +50,19 @@ export function NativeLinkLayer({ pageIndex, pdfDoc, pageHeightPt, scale }: Prop
     return () => { cancelled = true }
   }, [pdfDoc, pageIndex])
 
+  const dismissToast = () => {
+    if (toastTimer.current) clearTimeout(toastTimer.current)
+    setToast(null)
+  }
+
   if (links.length === 0) return null
 
-  const handleClick = (link: LinkAnnotation) => {
+  const handleClick = (link: LinkAnnotation, e: React.MouseEvent) => {
     const url = link.url ?? link.unsafeUrl
     if (url) {
-      if (window.confirm(`Open link: ${url}`)) {
-        invoke('open_url', { url }).catch(() => {})
-      }
+      dismissToast()
+      setToast({ url, x: e.clientX, y: e.clientY })
+      toastTimer.current = setTimeout(dismissToast, 8000)
       return
     }
     if (link.dest) {
@@ -106,10 +119,35 @@ export function NativeLinkLayer({ pageIndex, pdfDoc, pageHeightPt, scale }: Prop
               zIndex: 5,
             }}
             title={title}
-            onClick={() => handleClick(link)}
+            onClick={(e) => handleClick(link, e)}
           />
         )
       })}
+
+      {toast && (
+        <div
+          className="fixed z-[200] bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded shadow-lg px-3 py-2 text-xs max-w-xs"
+          style={{ left: Math.min(toast.x, window.innerWidth - 280), top: toast.y + 12 }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <p className="text-gray-500 dark:text-gray-400 mb-1 font-medium">Open external link?</p>
+          <p className="text-gray-700 dark:text-gray-300 truncate mb-2">{toast.url}</p>
+          <div className="flex gap-2 justify-end">
+            <button
+              onClick={dismissToast}
+              className="px-2 py-1 rounded border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={() => { invoke('open_url', { url: toast.url }).catch(() => {}); dismissToast() }}
+              className="px-2 py-1 rounded bg-blue-600 text-white hover:bg-blue-700"
+            >
+              Open
+            </button>
+          </div>
+        </div>
+      )}
     </>
   )
 }

@@ -71,6 +71,7 @@ export function AnnotationToolbar() {
     : null
   const [stampOpen, setStampOpen] = useState(false)
   const stampRef = useRef<HTMLDivElement>(null)
+  const prevTool = useRef<string>('')
 
   useEffect(() => {
     if (!stampOpen) return
@@ -78,6 +79,15 @@ export function AnnotationToolbar() {
     window.addEventListener('mousedown', close)
     return () => window.removeEventListener('mousedown', close)
   }, [stampOpen])
+
+  // Auto-open stamp picker when stamp tool is activated without a stamp loaded
+  useEffect(() => {
+    const { stampImageData } = useAnnotationStore.getState()
+    if (activeTool === 'stamp' && prevTool.current !== 'stamp' && !stampImageData) {
+      setStampOpen(true)
+    }
+    prevTool.current = activeTool
+  }, [activeTool])
 
   const pickStamp = (label: string, color: string, small = false) => {
     const data = generateStampPng(label, color, small)
