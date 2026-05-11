@@ -178,7 +178,7 @@ export function AnnotationToolbar() {
 
       <div className="w-px h-5 bg-amber-200 dark:bg-amber-700 mx-1 shrink-0" />
 
-      {/* Color swatches */}
+      {/* Color swatches + custom color picker */}
       <div className="flex items-center gap-0.5 shrink-0">
         {COLORS.map((c) => (
           <button
@@ -191,6 +191,13 @@ export function AnnotationToolbar() {
             }`}
           />
         ))}
+        <input
+          type="color"
+          value={activeColor}
+          onChange={(e) => setActiveColor(e.target.value)}
+          className="w-5 h-5 rounded-full cursor-pointer border border-gray-300 shrink-0"
+          title="Custom color"
+        />
       </div>
 
       {/* Stroke width — shown when a stroke-based tool is active */}
