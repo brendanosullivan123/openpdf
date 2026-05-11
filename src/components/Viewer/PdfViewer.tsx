@@ -192,7 +192,7 @@ function PolygonPreview({ pts, liveX, liveY, color, opacity, strokeWidth, pageWi
 
 export function PdfViewer() {
   const { activeDoc, activeTabId, activeMeta, setZoom, setCurrentPage } = useDocumentStore()
-  const { activeTool, activeColor, activeOpacity, addAnnotation, updateAnnotation, stampImageData } = useAnnotationStore()
+  const { activeTool, activeColor, activeOpacity, activeFontSize, addAnnotation, updateAnnotation, stampImageData } = useAnnotationStore()
   const { searchQuery, searchVisible, searchCaseSensitive, searchMatches, currentMatchIndex, setSearchMatches, setCurrentMatchIndex, viewRotation, viewMode, layerRevision } = useUIStore()
   const pdfDoc = activeDoc()
   const meta = activeMeta()
@@ -1017,8 +1017,9 @@ export function PdfViewer() {
       addAnnotation(tabId, 'note', pendingText.pageIndex,
         [{ x: pendingText.pdfX, y: pendingText.pdfY - 24, w: 24, h: 24 }], pendingValue.trim())
     } else {
-      addAnnotation(tabId, 'freetext', pendingText.pageIndex,
+      const ft = addAnnotation(tabId, 'freetext', pendingText.pageIndex,
         [{ x: pendingText.pdfX, y: pendingText.pdfY - 60, w: 150, h: 60 }], pendingValue.trim())
+      updateAnnotation(tabId, ft.id, { fontSize: activeFontSize, color: activeColor, opacity: activeOpacity })
     }
     setPendingText(null)
     setPendingValue('')
