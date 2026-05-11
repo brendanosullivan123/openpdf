@@ -261,51 +261,56 @@ export function PdfViewer() {
 
       renderingRef.current.add(pageNum)
       setLoadingPages((prev) => { const next = new Set(prev); next.add(pageNum); return next })
-      const page: PDFPageProxy = await pdfDoc.getPage(pageNum)
-      const renderDpr = Math.max(window.devicePixelRatio, 2)
-      const scale = computeScale(baseSize) * renderDpr
-      const viewport: PageViewport = page.getViewport({ scale })
+      try {
+        const page: PDFPageProxy = await pdfDoc.getPage(pageNum)
+        const renderDpr = Math.max(window.devicePixelRatio, 2)
+        const scale = computeScale(baseSize) * renderDpr
+        const viewport: PageViewport = page.getViewport({ scale })
 
-      let canvas = wrap.querySelector('canvas') as HTMLCanvasElement | null
-      if (!canvas) {
-        canvas = document.createElement('canvas')
-        canvas.style.display = 'block'
-        wrap.appendChild(canvas)
+        let canvas = wrap.querySelector('canvas') as HTMLCanvasElement | null
+        if (!canvas) {
+          canvas = document.createElement('canvas')
+          canvas.style.display = 'block'
+          wrap.appendChild(canvas)
+        }
+        canvas.width = viewport.width
+        canvas.height = viewport.height
+        canvas.style.width = `${viewport.width / renderDpr}px`
+        canvas.style.height = `${viewport.height / renderDpr}px`
+
+        const ctx = canvas.getContext('2d')!
+        const layerCfg = getLayerConfig(tabId)
+        await page.render({
+          canvasContext: ctx,
+          viewport,
+          ...(layerCfg ? { optionalContentConfigPromise: Promise.resolve(layerCfg) } : {})
+        }).promise
+
+        let textDiv = wrap.querySelector('.pdf-text-layer') as HTMLDivElement | null
+        if (!textDiv) {
+          textDiv = document.createElement('div')
+          textDiv.className = 'pdf-text-layer'
+          wrap.appendChild(textDiv)
+        } else {
+          textDiv.innerHTML = ''
+        }
+        textDiv.style.width = canvas.style.width
+        textDiv.style.height = canvas.style.height
+
+        const textVp = page.getViewport({ scale: computeScale(baseSize) })
+        const textLayer = new TextLayer({
+          textContentSource: page.streamTextContent(),
+          container: textDiv,
+          viewport: textVp
+        })
+        await textLayer.render()
+        page.cleanup()
+      } catch (err) {
+        console.warn('Page render failed, will retry on next scroll', pageNum, err)
+      } finally {
+        renderingRef.current.delete(pageNum)
+        setLoadingPages((prev) => { const next = new Set(prev); next.delete(pageNum); return next })
       }
-      canvas.width = viewport.width
-      canvas.height = viewport.height
-      canvas.style.width = `${viewport.width / renderDpr}px`
-      canvas.style.height = `${viewport.height / renderDpr}px`
-
-      const ctx = canvas.getContext('2d')!
-      const layerCfg = getLayerConfig(tabId)
-      await page.render({
-        canvasContext: ctx,
-        viewport,
-        ...(layerCfg ? { optionalContentConfigPromise: Promise.resolve(layerCfg) } : {})
-      }).promise
-
-      let textDiv = wrap.querySelector('.pdf-text-layer') as HTMLDivElement | null
-      if (!textDiv) {
-        textDiv = document.createElement('div')
-        textDiv.className = 'pdf-text-layer'
-        wrap.appendChild(textDiv)
-      } else {
-        textDiv.innerHTML = ''
-      }
-      textDiv.style.width = canvas.style.width
-      textDiv.style.height = canvas.style.height
-
-      const textVp = page.getViewport({ scale: computeScale(baseSize) })
-      const textLayer = new TextLayer({
-        textContentSource: page.streamTextContent(),
-        container: textDiv,
-        viewport: textVp
-      })
-      await textLayer.render()
-      page.cleanup()
-      renderingRef.current.delete(pageNum)
-      setLoadingPages((prev) => { const next = new Set(prev); next.delete(pageNum); return next })
     },
     [pdfDoc, computeScale, baseSize]
   )
