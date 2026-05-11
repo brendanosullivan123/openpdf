@@ -812,8 +812,12 @@ ${pagesHtml}
         if (!raw) return
         const n = parseInt(raw)
         if (!isNaN(n) && n >= 1 && n <= numPages) {
-          const el = document.querySelector(`[data-page="${n}"]`) as HTMLElement | null
-          el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+          if (viewMode === 'single' && activeTabId) {
+            useDocumentStore.getState().setCurrentPage(activeTabId, n)
+          } else {
+            const el = document.querySelector(`[data-page="${n}"]`) as HTMLElement | null
+            el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+          }
         }
       }
       if (mod && e.shiftKey && (e.key === 'S' || e.key === 's')) { e.preventDefault(); handleSave(true) }
