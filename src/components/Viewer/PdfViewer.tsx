@@ -391,7 +391,20 @@ export function PdfViewer() {
       const cur = activeMeta()?.zoom ?? 1.0
       if (cur < 0) return
       const delta = e.deltaY > 0 ? -0.1 : 0.1
-      setZoom(tabId, parseFloat(Math.min(5, Math.max(0.1, cur + delta)).toFixed(2)))
+      const next = parseFloat(Math.min(5, Math.max(0.1, cur + delta)).toFixed(2))
+      // Zoom around cursor: keep the content point under the cursor fixed
+      const rect = container.getBoundingClientRect()
+      const mouseX = e.clientX - rect.left
+      const mouseY = e.clientY - rect.top
+      const ratio = next / cur
+      const newScrollLeft = (container.scrollLeft + mouseX) * ratio - mouseX
+      const newScrollTop = (container.scrollTop + mouseY) * ratio - mouseY
+      setZoom(tabId, next)
+      // Apply scroll after React re-renders
+      requestAnimationFrame(() => {
+        container.scrollLeft = newScrollLeft
+        container.scrollTop = newScrollTop
+      })
     }
     container.addEventListener('wheel', onWheel, { passive: false })
     return () => container.removeEventListener('wheel', onWheel)
