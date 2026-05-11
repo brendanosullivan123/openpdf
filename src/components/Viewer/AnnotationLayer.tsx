@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
+import { open } from '@tauri-apps/plugin-dialog'
 import { useAnnotationStore } from '../../stores/annotationStore'
 import { useUIStore } from '../../stores/uiStore'
 import { AnnotationContextMenu } from './AnnotationContextMenu'
@@ -480,6 +481,19 @@ export function AnnotationLayer({ tabId, pageIndex, pageWidthPt, pageHeightPt, s
               ? [{ label: 'Edit URL…', action: () => {
                   const url = window.prompt('URL:', ctxAnnot.uri ?? '')
                   if (url !== null) updateAnnotation(tabId, ctxAnnot.id, { uri: url })
+                }}]
+              : []),
+            ...(ctxAnnot.type === 'image'
+              ? [{ label: 'Replace image…', action: async () => {
+                  const result = await open({ multiple: false, filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg'] }] })
+                  if (!result) return
+                  const path = Array.isArray(result) ? result[0] : result
+                  const raw = await invoke<number[]>('read_file', { path })
+                  const bytes = new Uint8Array(raw)
+                  const lower = path.toLowerCase()
+                  const mimeType = lower.endsWith('.jpg') || lower.endsWith('.jpeg') ? 'image/jpeg' : 'image/png'
+                  const b64 = btoa(String.fromCharCode(...bytes))
+                  updateAnnotation(tabId, ctxAnnot.id, { imageData: b64, imageMimeType: mimeType })
                 }}]
               : []),
             { label: 'Delete', danger: true, action: () => {
