@@ -35,7 +35,7 @@ const SECTIONS = [
   {
     title: 'Annotation tools',
     shortcuts: [
-      ['Esc', 'Select tool'],
+      ['Esc / V', 'Select tool'],
       ['H', 'Highlight'],
       ['U', 'Underline'],
       ['S', 'Strikethrough'],

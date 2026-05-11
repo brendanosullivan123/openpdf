@@ -892,6 +892,7 @@ ${pagesHtml}
       // Annotation tool shortcuts (only when a doc is open)
       if (!mod) {
         if (e.key === 'Escape') { setActiveTool('select'); setSelectedAnnotId(null); setShortcutsOpen(false); if (presentationMode) togglePresentationMode() }
+        if (e.key === 'v' || e.key === 'V') { setActiveTool('select'); setSelectedAnnotId(null) }
         if (e.key === 'h' || e.key === 'H') setActiveTool('highlight')
         if (e.key === 'u' || e.key === 'U') setActiveTool('underline')
         if (e.key === 's' || e.key === 'S') setActiveTool('strikethrough')

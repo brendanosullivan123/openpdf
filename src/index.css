@@ -90,6 +90,16 @@ body,
   transition: background-color 0.15s ease, color 0.15s ease;
 }
 
+/* Reduced-motion: disable smooth scrolling and CSS transitions */
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 /* Print: hide all UI chrome, show only PDF pages */
 @media print {
   [data-no-print], nav, header, aside, .toolbar-btn {
