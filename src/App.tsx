@@ -326,6 +326,7 @@ ${pagesHtml}
     await invoke('write_file', { path: savePath, data: Array.from(updatedBytes) })
     markDirty(activeTabId, false)
     clearRecovery(activeTabId).catch(() => {})
+    showToast(`Saved ${tabData.fileName}`, 'success')
   }
 
   const handlePrint = () => invoke('print_window')
@@ -610,6 +611,7 @@ ${pagesHtml}
       if (savePath) {
         await invoke('write_file', { path: savePath, data: Array.from(result) })
         await openFile(savePath, savePath.replace(/\\/g, '/').split('/').pop()!, result)
+        showToast('OCR complete — searchable PDF saved.', 'success')
       }
     } catch (e) {
       setOcrProgress(null)
@@ -631,6 +633,7 @@ ${pagesHtml}
       if (!ocrCancelledRef.current) {
         await useDocumentStore.getState().reloadFromBytes(tabId, result)
         markDirty(tabId, true)
+        showToast(`OCR complete — page ${pageNum} is now searchable.`, 'success')
       }
     } catch (e) {
       setOcrProgress(null)
