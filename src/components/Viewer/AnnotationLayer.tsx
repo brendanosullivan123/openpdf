@@ -4,6 +4,7 @@ import { open } from '@tauri-apps/plugin-dialog'
 import { useAnnotationStore } from '../../stores/annotationStore'
 import { useUIStore } from '../../stores/uiStore'
 import { AnnotationContextMenu } from './AnnotationContextMenu'
+import { LinkUrlModal } from '../LinkUrlModal'
 import type { Annotation, AnnotRect } from '@shared/types'
 
 interface Props {
@@ -250,6 +251,7 @@ export function AnnotationLayer({ tabId, pageIndex, pageWidthPt, pageHeightPt, s
   const annotations = getPageAnnotations(tabId, pageIndex)
   const [drag, setDrag] = useState<DragState | null>(null)
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null)
+  const [urlEditAnnotId, setUrlEditAnnotId] = useState<string | null>(null)
 
   useEffect(() => {
     if (!drag) return
@@ -468,6 +470,17 @@ export function AnnotationLayer({ tabId, pageIndex, pageWidthPt, pageHeightPt, s
         {annotations.map(renderAnnotation)}
       </svg>
 
+      {urlEditAnnotId && (() => {
+        const annot = annotations.find(a => a.id === urlEditAnnotId)
+        return (
+          <LinkUrlModal
+            initialUrl={annot?.uri ?? ''}
+            onApply={(url) => { updateAnnotation(tabId, urlEditAnnotId, { uri: url }); setUrlEditAnnotId(null) }}
+            onClose={() => setUrlEditAnnotId(null)}
+          />
+        )
+      })()}
+
       {contextMenu && ctxAnnot && (
         <AnnotationContextMenu
           x={contextMenu.x}
@@ -479,8 +492,8 @@ export function AnnotationLayer({ tabId, pageIndex, pageWidthPt, pageHeightPt, s
               : []),
             ...(ctxAnnot.type === 'link'
               ? [{ label: 'Edit URL…', action: () => {
-                  const url = window.prompt('URL:', ctxAnnot.uri ?? '')
-                  if (url !== null) updateAnnotation(tabId, ctxAnnot.id, { uri: url })
+                  setContextMenu(null)
+                  setUrlEditAnnotId(ctxAnnot.id)
                 }}]
               : []),
             ...(ctxAnnot.type === 'image'

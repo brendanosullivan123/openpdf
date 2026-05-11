@@ -11,6 +11,7 @@ import { FormLayer } from './FormLayer'
 import { NativeLinkLayer } from './NativeLinkLayer'
 import { SignaturePad } from './SignaturePad'
 import { AnnotationContextMenu } from './AnnotationContextMenu'
+import { LinkUrlModal } from '../LinkUrlModal'
 import type { Annotation, InkStroke, SearchMatch, AnnotRect } from '@shared/types'
 
 interface PdfTextItem {
@@ -217,6 +218,7 @@ export function PdfViewer() {
   const [pendingPolygon, setPendingPolygon] = useState<{
     pageIndex: number; pts: number[]; liveX: number; liveY: number
   } | null>(null)
+  const [pendingLink, setPendingLink] = useState<{ pageIndex: number; rects: AnnotRect[] } | null>(null)
   const pendingPolyRef = useRef(pendingPolygon)
   useEffect(() => { pendingPolyRef.current = pendingPolygon }, [pendingPolygon])
 
@@ -728,11 +730,7 @@ export function PdfViewer() {
         const w = Math.abs(drawState.endPdfX - drawState.startPdfX)
         const h = Math.abs(drawState.endPdfY - drawState.startPdfY)
         if (w > 2 && h > 2) {
-          const url = window.prompt('Enter URL for this link:')
-          if (url?.trim()) {
-            const annot = addAnnotation(tabId, 'link', drawState.pageIndex, [{ x, y, w, h }])
-            updateAnnotation(tabId, annot.id, { uri: url.trim(), color: '#2563eb', opacity: 1 })
-          }
+          setPendingLink({ pageIndex: drawState.pageIndex, rects: [{ x, y, w, h }] })
         }
       } else if (activeTool === 'rect' || activeTool === 'ellipse' || activeTool === 'redact') {
         const x = Math.min(drawState.startPdfX, drawState.endPdfX)
@@ -1145,11 +1143,11 @@ export function PdfViewer() {
             {
               label: 'Add link…',
               action: () => {
-                const url = window.prompt('URL:')
-                if (!url) return
-                const annot = addAnnotation(tabId, 'link', textCtxMenu.pageIndex, textCtxMenu.rects)
-                updateAnnotation(tabId, annot.id, { uri: url, color: '#2563eb', opacity: 1 })
+                const rects = textCtxMenu.rects
+                const pageIndex = textCtxMenu.pageIndex
+                setTextCtxMenu(null)
                 window.getSelection()?.removeAllRanges()
+                setPendingLink({ pageIndex, rects })
               }
             },
             {
@@ -1193,6 +1191,16 @@ export function PdfViewer() {
             if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); commitText() }
             if (e.key === 'Escape') { setPendingText(null); setPendingValue(''); setEditingAnnotId(null) }
           }}
+        />
+      )}
+      {pendingLink && (
+        <LinkUrlModal
+          onApply={(url) => {
+            const annot = addAnnotation(tabId, 'link', pendingLink.pageIndex, pendingLink.rects)
+            updateAnnotation(tabId, annot.id, { uri: url, color: '#2563eb', opacity: 1 })
+            setPendingLink(null)
+          }}
+          onClose={() => setPendingLink(null)}
         />
       )}
     </>

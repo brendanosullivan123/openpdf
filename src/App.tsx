@@ -22,6 +22,10 @@ import { saveAnnotations, flattenAndSave } from './utils/pdfWriter'
 import { mergePdfs, addTextWatermark, imagesToPdf, removeMetadata, extractPages, addHeaderFooter, resizePages, PAGE_SIZE_NAMES, sanitizePdf, addBatesNumbers, insertPagesFrom, type BatesPosition } from './utils/pdfPageOps'
 import { BatesModal } from './components/BatesModal'
 import { SanitizeModal, type SanitizeOptions } from './components/SanitizeModal'
+import { WatermarkModal } from './components/WatermarkModal'
+import { HeaderFooterModal } from './components/HeaderFooterModal'
+import { ResizePagesModal } from './components/ResizePagesModal'
+import { SplitPagesModal } from './components/SplitPagesModal'
 import { detectScannedPages, runOcr, type OcrProgress } from './utils/ocrUtils'
 import { exportToDocx } from './utils/docxExport'
 import { OcrPagePreviewModal } from './components/OcrPagePreviewModal'
@@ -94,6 +98,10 @@ export default function App() {
   const [ocrPagePreview, setOcrPagePreview] = useState<number | null>(null)
   const [recoveryEntries, setRecoveryEntries] = useState<RecoveryEntry[]>([])
   const [batesOpen, setBatesOpen] = useState(false)
+  const [watermarkOpen, setWatermarkOpen] = useState(false)
+  const [headerFooterOpen, setHeaderFooterOpen] = useState(false)
+  const [resizePagesOpen, setResizePagesOpen] = useState(false)
+  const [splitPagesOpen, setSplitPagesOpen] = useState(false)
 
   // OCR state
   const [ocrProgress, setOcrProgress] = useState<OcrProgress | null>(null)
@@ -326,12 +334,16 @@ ${pagesHtml}
     }
   }
 
-  const handleWatermark = async () => {
+  const handleWatermark = () => {
+    if (!activeBytes()) return
+    setWatermarkOpen(true)
+  }
+
+  const applyWatermark = async (text: string, opacity: number) => {
+    setWatermarkOpen(false)
     const bytes = activeBytes()
     if (!bytes) return
-    const text = window.prompt('Watermark text:', 'CONFIDENTIAL')
-    if (!text) return
-    const result = await addTextWatermark(bytes, text)
+    const result = await addTextWatermark(bytes, text, { opacity })
     const tabData = activeTabData()
     const savePath = await save({
       defaultPath: tabData?.fileName.replace(/\.pdf$/i, '_watermark.pdf') ?? 'watermark.pdf',
@@ -340,13 +352,15 @@ ${pagesHtml}
     if (savePath) await invoke('write_file', { path: savePath, data: Array.from(result) })
   }
 
-  const handleHeaderFooter = async () => {
+  const handleHeaderFooter = () => {
+    if (!activeBytes()) return
+    setHeaderFooterOpen(true)
+  }
+
+  const applyHeaderFooter = async (text: string, position: string) => {
+    setHeaderFooterOpen(false)
     const bytes = activeBytes()
     if (!bytes) return
-    const text = window.prompt('Header/footer text (use {page} and {pages} for page numbers):', 'Page {page} of {pages}')
-    if (text === null) return
-    const position = window.prompt('Position (top-left, top-center, top-right, bottom-left, bottom-center, bottom-right):', 'bottom-center')
-    if (!position) return
     const result = await addHeaderFooter(bytes, text, { position })
     const tabData = activeTabData()
     const savePath = await save({
@@ -477,19 +491,16 @@ ${pagesHtml}
     if (savePath) await invoke('write_file', { path: savePath, data: Array.from(cleaned) })
   }
 
-  const handleResizePages = async () => {
+  const handleResizePages = () => {
+    if (!activeBytes() || !activeTabId) return
+    setResizePagesOpen(true)
+  }
+
+  const applyResizePages = async (sizeName: string, keepAspect: boolean) => {
+    setResizePagesOpen(false)
     const bytes = activeBytes()
     const tabData = activeTabData()
-    if (!bytes || !activeTabId) return
-    const sizeList = PAGE_SIZE_NAMES.join(', ')
-    const sizeInput = window.prompt(`Resize all pages to standard size.\n\nAvailable sizes: ${sizeList}\n\nEnter size name:`, 'A4')
-    if (!sizeInput) return
-    const sizeName = sizeInput.trim()
-    if (!PAGE_SIZE_NAMES.includes(sizeName)) {
-      window.alert(`Unknown size "${sizeName}". Choose from: ${sizeList}`)
-      return
-    }
-    const keepAspect = window.confirm('Keep aspect ratio? (OK = fit page to size preserving ratio, Cancel = stretch to fill)')
+    if (!bytes) return
     const resized = await resizePages(bytes, sizeName, keepAspect)
     const savePath = await save({
       defaultPath: tabData?.fileName.replace(/\.pdf$/i, `_${sizeName}.pdf`) ?? `resized_${sizeName}.pdf`,
@@ -498,19 +509,22 @@ ${pagesHtml}
     if (savePath) await invoke('write_file', { path: savePath, data: Array.from(resized) })
   }
 
-  const handleSplitPages = async () => {
+  const handleSplitPages = () => {
+    if (!activeDoc() || !activeBytes()) return
+    setSplitPagesOpen(true)
+  }
+
+  const applySplitPages = async (spec: string) => {
+    setSplitPagesOpen(false)
     const doc = activeDoc()
     const bytes = activeBytes()
     if (!doc || !bytes) return
     const numPages = doc.numPages
-    const input = window.prompt(`Split pages into files.\n\nExamples:\n  "1-3,4-${numPages}" — two files\n  "every 2" — one file per 2 pages\n  "every 5" — every 5 pages\n\nEnter split spec:`, `every 1`)
-    if (!input) return
-    const ranges = parsePageRanges(input, numPages)
+    const ranges = parsePageRanges(spec, numPages)
     if (!ranges.length) return
     for (const range of ranges) {
       const pdfBytes = await extractPages(bytes, range.indices)
-      const label = range.label
-      const savePath = await save({ defaultPath: `pages_${label}.pdf`, filters: [{ name: 'PDF Files', extensions: ['pdf'] }] })
+      const savePath = await save({ defaultPath: `pages_${range.label}.pdf`, filters: [{ name: 'PDF Files', extensions: ['pdf'] }] })
       if (savePath) await invoke('write_file', { path: savePath, data: Array.from(pdfBytes) })
     }
   }
@@ -1081,6 +1095,31 @@ ${pagesHtml}
             }
           }}
           onCancel={() => setPwdPending(null)}
+        />
+      )}
+      {watermarkOpen && (
+        <WatermarkModal
+          onApply={applyWatermark}
+          onClose={() => setWatermarkOpen(false)}
+        />
+      )}
+      {headerFooterOpen && (
+        <HeaderFooterModal
+          onApply={applyHeaderFooter}
+          onClose={() => setHeaderFooterOpen(false)}
+        />
+      )}
+      {resizePagesOpen && (
+        <ResizePagesModal
+          onApply={applyResizePages}
+          onClose={() => setResizePagesOpen(false)}
+        />
+      )}
+      {splitPagesOpen && activeDoc() && (
+        <SplitPagesModal
+          numPages={activeDoc()!.numPages}
+          onApply={applySplitPages}
+          onClose={() => setSplitPagesOpen(false)}
         />
       )}
     </div>
