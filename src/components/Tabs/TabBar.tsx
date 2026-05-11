@@ -37,6 +37,13 @@ export function TabBar({ onOpen }: Props) {
           <div
             key={tab.id}
             onClick={() => { setActiveTab(tab.id); setTabMenu(null) }}
+            onMouseDown={(e) => {
+              if (e.button === 1) {
+                e.preventDefault()
+                if (tab.isDirty && !window.confirm(`"${tab.fileName}" has unsaved changes. Close anyway?`)) return
+                closeTab(tab.id)
+              }
+            }}
             onContextMenu={(e) => { e.preventDefault(); setTabMenu({ tabId: tab.id, x: e.clientX, y: e.clientY }) }}
             className={`flex items-center gap-1 px-3 py-1.5 text-sm cursor-pointer border-r border-gray-300 dark:border-gray-700 whitespace-nowrap max-w-[200px] shrink-0 relative ${
               tab.id === activeTabId
