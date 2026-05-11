@@ -256,6 +256,24 @@ ${pagesHtml}
     if (savePath) await invoke('write_file', { path: savePath, data: Array.from(bytes) })
   }
 
+  const handleOfficeToPdf = async () => {
+    const result = await open({
+      multiple: false,
+      filters: [{ name: 'Office Documents', extensions: ['doc', 'docx', 'odt', 'rtf', 'xls', 'xlsx', 'ods', 'csv', 'ppt', 'pptx', 'odp'] }]
+    })
+    if (!result) return
+    const filePath = Array.isArray(result) ? result[0] : result
+    try {
+      const raw = await invoke<number[]>('convert_office_to_pdf', { path: filePath })
+      const pdfBytes = new Uint8Array(raw)
+      const baseName = filePath.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, '.pdf') ?? 'converted.pdf'
+      const newTabId = await openFile(null, baseName, pdfBytes)
+      markDirty(newTabId, true)
+    } catch (err) {
+      window.alert(`Could not convert file:\n\n${err}`)
+    }
+  }
+
   const handleMerge = async () => {
     const result = await open({ multiple: true, filters: [{ name: 'PDF Files', extensions: ['pdf'] }] })
     if (!result) return
@@ -943,7 +961,7 @@ ${pagesHtml}
       className={`flex flex-col h-full bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 ${themeClass} ${theme === 'sepia' ? 'sepia-mode' : ''}`}
     >
       {!presentationMode && <div data-no-print><TabBar onOpen={handleOpen} /></div>}
-      {!presentationMode && <div data-no-print><Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportAllPng={handleExportAllPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} onWatermark={handleWatermark} onHeaderFooter={handleHeaderFooter} onImagesToPdf={handleImagesToPdf} onRemoveMetadata={handleRemoveMetadata} onSplitPages={handleSplitPages} onResetForm={handleResetForm} onRemovePassword={handleRemovePassword} onFullscreen={handleFullscreen} onExportAnnotations={handleExportAnnotations} onImportAnnotations={handleImportAnnotations} onShowShortcuts={() => setShortcutsOpen(true)} onOcr={handleOcr} onProperties={() => setPropertiesOpen(true)} onCompress={handleCompressPdf} onExportFormData={handleExportFormData} onImportFormData={handleImportFormData} onResizePages={handleResizePages} onSanitize={() => setSanitizeOpen(true)} onBatesNumbers={() => setBatesOpen(true)} onExportRtf={handleExportRtf} onExportHtml={handleExportHtml} onExportDocx={handleExportDocx} /></div>}
+      {!presentationMode && <div data-no-print><Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportAllPng={handleExportAllPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} onWatermark={handleWatermark} onHeaderFooter={handleHeaderFooter} onImagesToPdf={handleImagesToPdf} onRemoveMetadata={handleRemoveMetadata} onSplitPages={handleSplitPages} onResetForm={handleResetForm} onRemovePassword={handleRemovePassword} onFullscreen={handleFullscreen} onExportAnnotations={handleExportAnnotations} onImportAnnotations={handleImportAnnotations} onShowShortcuts={() => setShortcutsOpen(true)} onOcr={handleOcr} onProperties={() => setPropertiesOpen(true)} onCompress={handleCompressPdf} onExportFormData={handleExportFormData} onImportFormData={handleImportFormData} onResizePages={handleResizePages} onSanitize={() => setSanitizeOpen(true)} onBatesNumbers={() => setBatesOpen(true)} onExportRtf={handleExportRtf} onExportHtml={handleExportHtml} onExportDocx={handleExportDocx} onOfficeToPdf={handleOfficeToPdf} /></div>}
       {!presentationMode && activeDoc() && <div data-no-print><AnnotationToolbar /></div>}
       <div className="flex flex-1 overflow-hidden">
         {!presentationMode && (

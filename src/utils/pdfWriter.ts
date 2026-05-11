@@ -214,6 +214,8 @@ export async function saveAnnotations(
       case 'freetext': {
         const rect = annot.rects[0]
         if (!rect) break
+        const fs = annot.fontSize ?? 11
+        const da = `/Helv ${fs} Tf ${r.toFixed(3)} ${g.toFixed(3)} ${b.toFixed(3)} rg`
         pushAnnot(pdfDoc, page, [
           ['Type', PDFName.of('Annot')],
           ['Subtype', PDFName.of('FreeText')],
@@ -221,7 +223,7 @@ export async function saveAnnotations(
           ['C', colorArray],
           ['CA', PDFNumber.of(annot.opacity)],
           ['F', PDFNumber.of(4)],
-          ['DA', PDFString.of('/Helv 11 Tf 0.2 0.2 0.2 rg')],
+          ['DA', PDFString.of(da)],
           ['Contents', PDFString.of(annot.contents ?? '')],
           ['BS', pdfDoc.context.obj({ Type: PDFName.of('Border'), S: PDFName.of('S'), W: PDFNumber.of(1) })]
         ])
