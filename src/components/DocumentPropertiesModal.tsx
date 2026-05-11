@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useDocumentStore } from '../stores/documentStore'
 import { PDFDocument } from 'pdf-lib'
 import { invoke } from '@tauri-apps/api/core'
+import { showToast } from '../stores/toastStore'
 
 interface Props {
   onClose: () => void
@@ -75,7 +76,7 @@ export function DocumentPropertiesModal({ onClose }: Props) {
       markDirty(activeTabId, false)
       onClose()
     } catch (e) {
-      window.alert(`Failed to save: ${e}`)
+      showToast(`Failed to save properties: ${e}`, 'error')
     } finally {
       setSaving(false)
     }

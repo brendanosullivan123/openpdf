@@ -27,6 +27,8 @@ import { HeaderFooterModal } from './components/HeaderFooterModal'
 import { ResizePagesModal } from './components/ResizePagesModal'
 import { SplitPagesModal } from './components/SplitPagesModal'
 import { GoToPageModal } from './components/GoToPageModal'
+import { Toaster } from './components/Toaster'
+import { showToast } from './stores/toastStore'
 import { detectScannedPages, runOcr, type OcrProgress } from './utils/ocrUtils'
 import { exportToDocx } from './utils/docxExport'
 import { OcrPagePreviewModal } from './components/OcrPagePreviewModal'
@@ -280,7 +282,7 @@ ${pagesHtml}
       const newTabId = await openFile(null, baseName, pdfBytes)
       markDirty(newTabId, true)
     } catch (err) {
-      window.alert(`Could not convert file:\n\n${err}`)
+      showToast(`Could not convert file: ${err}`, 'error')
     }
   }
 
@@ -405,7 +407,7 @@ ${pagesHtml}
     })
     if (!savePath) return
     await invoke('write_file', { path: savePath, data: Array.from(compressed) })
-    window.alert(`Compressed: ${origKB} KB → ${newKB} KB`)
+    showToast(`Compressed: ${origKB} KB → ${newKB} KB`, 'success')
   }
 
   const handleRemoveMetadata = async () => {
@@ -534,7 +536,7 @@ ${pagesHtml}
   const handleExportAnnotations = async () => {
     if (!activeTabId) return
     const annotations = getAnnotations(activeTabId)
-    if (annotations.length === 0) { window.alert('No annotations to export.'); return }
+    if (annotations.length === 0) { showToast('No annotations to export.', 'info'); return }
     const tabData = activeTabData()
     const json = JSON.stringify(annotations, null, 2)
     const bytes = new TextEncoder().encode(json)
@@ -566,7 +568,7 @@ ${pagesHtml}
       }
       markDirty(activeTabId, true)
     } catch (e) {
-      window.alert(`Failed to import annotations: ${e}`)
+      showToast(`Failed to import annotations: ${e}`, 'error')
     }
   }
 
@@ -611,7 +613,7 @@ ${pagesHtml}
       }
     } catch (e) {
       setOcrProgress(null)
-      window.alert(`OCR failed: ${e}`)
+      showToast(`OCR failed: ${e}`, 'error')
     }
   }
 
@@ -632,14 +634,14 @@ ${pagesHtml}
       }
     } catch (e) {
       setOcrProgress(null)
-      window.alert(`OCR failed: ${e}`)
+      showToast(`OCR failed: ${e}`, 'error')
     }
   }
 
   const handleExportFormData = async () => {
     if (!activeTabId) return
     const values = getFormValues(activeTabId)
-    if (Object.keys(values).length === 0) { window.alert('No form data to export.'); return }
+    if (Object.keys(values).length === 0) { showToast('No form data to export.', 'info'); return }
     const tabData = activeTabData()
     const baseName = tabData?.fileName.replace(/\.pdf$/i, '') ?? 'formdata'
     const savePath = await save({
@@ -671,7 +673,7 @@ ${pagesHtml}
       }
       markDirty(activeTabId, true)
     } catch (e) {
-      window.alert(`Failed to import form data: ${e}`)
+      showToast(`Failed to import form data: ${e}`, 'error')
     }
   }
 
@@ -822,7 +824,7 @@ ${pagesHtml}
                 await useDocumentStore.getState().reloadFromBytes(activeTabId, result)
                 useDocumentStore.getState().markDirty(activeTabId, true)
               } catch (e) {
-                window.alert(`Failed to insert pages: ${e}`)
+                showToast(`Failed to insert pages: ${e}`, 'error')
               }
             }
           } else {
@@ -1128,6 +1130,7 @@ ${pagesHtml}
           onClose={() => setGoToPageOpen(false)}
         />
       )}
+      <Toaster />
     </div>
   )
 }
