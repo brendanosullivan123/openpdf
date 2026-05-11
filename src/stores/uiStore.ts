@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
 import type { Theme, SidebarTab, SearchMatch, ViewMode } from '@shared/types'
 
 interface UIState {
@@ -35,35 +36,51 @@ interface UIState {
   bumpLayerRevision: () => void
 }
 
-export const useUIStore = create<UIState>((set) => ({
-  theme: 'light',
-  sidebarOpen: true,
-  sidebarWidth: 208,
-  activeSidebarTab: 'thumbnails',
-  searchQuery: '',
-  searchVisible: false,
-  searchCaseSensitive: false,
-  selectedAnnotId: null,
-  searchMatches: [],
-  currentMatchIndex: 0,
-  viewRotation: 0,
-  presentationMode: false,
-  viewMode: 'continuous',
-  layerRevision: 0,
+export const useUIStore = create<UIState>()(
+  persist(
+    (set) => ({
+      theme: 'light',
+      sidebarOpen: true,
+      sidebarWidth: 208,
+      activeSidebarTab: 'thumbnails',
+      searchQuery: '',
+      searchVisible: false,
+      searchCaseSensitive: false,
+      selectedAnnotId: null,
+      searchMatches: [],
+      currentMatchIndex: 0,
+      viewRotation: 0,
+      presentationMode: false,
+      viewMode: 'continuous',
+      layerRevision: 0,
 
-  setTheme: (theme) => set({ theme }),
-  toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
-  setSidebarWidth: (sidebarWidth) => set({ sidebarWidth }),
-  setActiveSidebarTab: (tab) => set({ activeSidebarTab: tab }),
-  setSearchQuery: (searchQuery) => set({ searchQuery }),
-  setSearchVisible: (searchVisible) => set({ searchVisible }),
-  toggleSearchCaseSensitive: () => set((s) => ({ searchCaseSensitive: !s.searchCaseSensitive })),
-  setSelectedAnnotId: (selectedAnnotId) => set({ selectedAnnotId }),
-  setSearchMatches: (searchMatches) => set({ searchMatches }),
-  setCurrentMatchIndex: (currentMatchIndex) => set({ currentMatchIndex }),
-  rotateView: () => set((s) => ({ viewRotation: ((s.viewRotation + 90) % 360) as 0 | 90 | 180 | 270 })),
-  resetViewRotation: () => set({ viewRotation: 0 }),
-  togglePresentationMode: () => set((s) => ({ presentationMode: !s.presentationMode })),
-  setViewMode: (viewMode) => set({ viewMode }),
-  bumpLayerRevision: () => set((s) => ({ layerRevision: s.layerRevision + 1 })),
-}))
+      setTheme: (theme) => set({ theme }),
+      toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
+      setSidebarWidth: (sidebarWidth) => set({ sidebarWidth }),
+      setActiveSidebarTab: (tab) => set({ activeSidebarTab: tab }),
+      setSearchQuery: (searchQuery) => set({ searchQuery }),
+      setSearchVisible: (searchVisible) => set({ searchVisible }),
+      toggleSearchCaseSensitive: () => set((s) => ({ searchCaseSensitive: !s.searchCaseSensitive })),
+      setSelectedAnnotId: (selectedAnnotId) => set({ selectedAnnotId }),
+      setSearchMatches: (searchMatches) => set({ searchMatches }),
+      setCurrentMatchIndex: (currentMatchIndex) => set({ currentMatchIndex }),
+      rotateView: () => set((s) => ({ viewRotation: ((s.viewRotation + 90) % 360) as 0 | 90 | 180 | 270 })),
+      resetViewRotation: () => set({ viewRotation: 0 }),
+      togglePresentationMode: () => set((s) => ({ presentationMode: !s.presentationMode })),
+      setViewMode: (viewMode) => set({ viewMode }),
+      bumpLayerRevision: () => set((s) => ({ layerRevision: s.layerRevision + 1 })),
+    }),
+    {
+      name: 'openpdf-ui-prefs',
+      // Only persist user preferences, not transient session state
+      partialize: (s) => ({
+        theme: s.theme,
+        sidebarOpen: s.sidebarOpen,
+        sidebarWidth: s.sidebarWidth,
+        activeSidebarTab: s.activeSidebarTab,
+        searchCaseSensitive: s.searchCaseSensitive,
+        viewMode: s.viewMode,
+      }),
+    }
+  )
+)

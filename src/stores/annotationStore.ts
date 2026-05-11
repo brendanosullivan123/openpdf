@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
 import { v4 as uuid } from 'uuid'
 import type { Annotation, AnnotRect, AnnotationType, ToolType } from '@shared/types'
 
@@ -43,7 +44,9 @@ interface AnnotationState {
 const snapshot = (annotations: Record<string, Annotation>): Annotation[] =>
   Object.values(annotations)
 
-export const useAnnotationStore = create<AnnotationState>((set, get) => ({
+export const useAnnotationStore = create<AnnotationState>()(
+  persist(
+  (set, get) => ({
   annotations: {},
   activeTool: 'select',
   activeColor: '#ffff00',
@@ -191,4 +194,16 @@ export const useAnnotationStore = create<AnnotationState>((set, get) => ({
     }
     set({ annotations: { ...annotations, [tabId]: next }, undoStack: { ...get().undoStack, [tabId]: [] }, redoStack: { ...get().redoStack, [tabId]: [] } })
   }
-}))
+  }),
+  {
+    name: 'openpdf-annot-prefs',
+    // Only persist tool settings, not per-tab annotation data
+    partialize: (s) => ({
+      activeColor: s.activeColor,
+      activeOpacity: s.activeOpacity,
+      activeStrokeWidth: s.activeStrokeWidth,
+      activeFontSize: s.activeFontSize,
+    }),
+  }
+)
+)
