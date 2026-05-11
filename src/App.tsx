@@ -19,7 +19,7 @@ import { OcrProgressModal } from './components/OcrProgressModal'
 import { OcrSetupModal, type OcrPageMode } from './components/OcrSetupModal'
 import { DocumentPropertiesModal } from './components/DocumentPropertiesModal'
 import { saveAnnotations, flattenAndSave } from './utils/pdfWriter'
-import { mergePdfs, addTextWatermark, imagesToPdf, removeMetadata, extractPages, addHeaderFooter, resizePages, PAGE_SIZE_NAMES, sanitizePdf, addBatesNumbers, type BatesPosition } from './utils/pdfPageOps'
+import { mergePdfs, addTextWatermark, imagesToPdf, removeMetadata, extractPages, addHeaderFooter, resizePages, PAGE_SIZE_NAMES, sanitizePdf, addBatesNumbers, insertPagesFrom, type BatesPosition } from './utils/pdfPageOps'
 import { BatesModal } from './components/BatesModal'
 import { SanitizeModal, type SanitizeOptions } from './components/SanitizeModal'
 import { detectScannedPages, runOcr, type OcrProgress } from './utils/ocrUtils'
@@ -777,10 +777,42 @@ ${pagesHtml}
     const appWindow = getCurrentWebviewWindow()
     let unlisten: (() => void) | undefined
     appWindow
-      .onDragDropEvent((event) => {
+      .onDragDropEvent(async (event) => {
         if (event.payload.type === 'drop') {
-          for (const path of event.payload.paths) {
-            if (path.toLowerCase().endsWith('.pdf')) openFromPath(path)
+          const pos = event.payload.position
+          const dpr = window.devicePixelRatio || 1
+          const cssX = pos.x / dpr
+          const cssY = pos.y / dpr
+          const sidebarEl = document.querySelector('[data-thumbnail-sidebar]')
+          const sidebarRect = sidebarEl?.getBoundingClientRect()
+          const onSidebar = sidebarRect
+            && cssX >= sidebarRect.left && cssX <= sidebarRect.right
+            && cssY >= sidebarRect.top && cssY <= sidebarRect.bottom
+
+          const pdfPaths = event.payload.paths.filter(p => p.toLowerCase().endsWith('.pdf'))
+
+          if (onSidebar && activeTabId && pdfPaths.length > 0) {
+            // Insert pages from dropped PDFs into current document
+            const bytes = useDocumentStore.getState().activeBytes()
+            if (bytes) {
+              try {
+                let result = bytes
+                for (const path of pdfPaths) {
+                  const raw = await invoke<number[]>('read_file', { path })
+                  const srcBytes = new Uint8Array(raw)
+                  const numPages = useDocumentStore.getState().activeDoc()?.numPages ?? 0
+                  result = await insertPagesFrom(result, srcBytes, numPages - 1)
+                }
+                await useDocumentStore.getState().reloadFromBytes(activeTabId, result)
+                useDocumentStore.getState().markDirty(activeTabId, true)
+              } catch (e) {
+                window.alert(`Failed to insert pages: ${e}`)
+              }
+            }
+          } else {
+            for (const path of pdfPaths) {
+              openFromPath(path)
+            }
           }
         }
       })
@@ -966,7 +998,7 @@ ${pagesHtml}
       <div className="flex flex-1 overflow-hidden">
         {!presentationMode && (
           <div data-no-print className="flex shrink-0 overflow-hidden">
-            <div style={{ width: sidebarWidth, flexShrink: 0 }} className="overflow-hidden">
+            <div data-thumbnail-sidebar style={{ width: sidebarWidth, flexShrink: 0 }} className="overflow-hidden">
               <Sidebar onOcrPage={(pageNum) => setOcrPagePreview(pageNum)} />
             </div>
             <div
