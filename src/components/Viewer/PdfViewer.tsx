@@ -341,7 +341,7 @@ export function PdfViewer() {
   }, [viewMode, currentPage, pdfDoc, numPages, renderPage])
 
   useEffect(() => {
-    if (numPages === 0) return
+    if (numPages === 0 || viewMode === 'single') return
     renderingRef.current.clear()
     pageRefs.current.forEach((el) => {
       if (!el) return
@@ -351,12 +351,22 @@ export function PdfViewer() {
       const tl = wrap.querySelector('.pdf-text-layer')
       if (tl) tl.innerHTML = ''
     })
-    if (viewMode === 'single') {
-      renderPage(currentPage)
-    } else {
-      containerRef.current?.dispatchEvent(new Event('scroll'))
+    // Re-render pages currently in or near the viewport; the IntersectionObserver
+    // only fires on state *changes* so dispatching a scroll event won't re-trigger
+    // it for pages that were already intersecting before the canvas clear.
+    const container = containerRef.current
+    if (container) {
+      const cr = container.getBoundingClientRect()
+      pageRefs.current.forEach((el) => {
+        if (!el) return
+        const r = el.getBoundingClientRect()
+        const pageNum = parseInt((el as HTMLElement).dataset.page ?? '0')
+        if (pageNum > 0 && r.top < cr.bottom + 300 && r.bottom > cr.top - 300) {
+          renderPage(pageNum)
+        }
+      })
     }
-  }, [zoom, numPages, viewMode, currentPage, renderPage])
+  }, [zoom, numPages, viewMode, renderPage])
 
   // Re-render all pages when OCG layer visibility changes
   useEffect(() => {
@@ -397,7 +407,7 @@ export function PdfViewer() {
       e.preventDefault()
       const cur = activeMeta()?.zoom ?? 1.0
       if (cur < 0) return
-      const delta = e.deltaY > 0 ? -0.1 : 0.1
+      const delta = e.deltaY > 0 ? -0.05 : 0.05
       const next = parseFloat(Math.min(5, Math.max(0.1, cur + delta)).toFixed(2))
       // Zoom around cursor: keep the content point under the cursor fixed
       const rect = container.getBoundingClientRect()
