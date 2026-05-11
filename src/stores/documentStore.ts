@@ -3,6 +3,9 @@ import * as pdfjsLib from 'pdfjs-dist'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { v4 as uuid } from 'uuid'
 import type { DocumentTab } from '@shared/types'
+import { useAnnotationStore } from './annotationStore'
+import { useFormStore } from './formStore'
+import { useUIStore } from './uiStore'
 
 interface DocMeta {
   pdfDoc: PDFDocumentProxy
@@ -49,7 +52,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   },
 
   reloadFromBytes: async (tabId, bytes) => {
-    const { docs } = get()
+    const { docs, activeTabId } = get()
     const existing = docs[tabId]
     if (!existing) return
     existing.pdfDoc.destroy()
@@ -57,6 +60,10 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     set((s) => ({
       docs: { ...s.docs, [tabId]: { ...s.docs[tabId], pdfDoc, rawBytes: bytes } }
     }))
+    if (tabId === activeTabId) {
+      useUIStore.getState().setSearchMatches([])
+      useUIStore.getState().setCurrentMatchIndex(0)
+    }
   },
 
   closeTab: (tabId) => {
@@ -69,12 +76,26 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       activeTabId === tabId
         ? (remaining.length > 0 ? remaining[remaining.length - 1].id : null)
         : activeTabId
+    useAnnotationStore.getState().clearTab(tabId)
+    useFormStore.getState().clearTab(tabId)
+    if (activeTabId === tabId) {
+      useUIStore.getState().setSelectedAnnotId(null)
+      useUIStore.getState().setSearchMatches([])
+      useUIStore.getState().setCurrentMatchIndex(0)
+    }
     set({ tabs: remaining, activeTabId: newActive, docs: newDocs })
   },
 
   closeAllTabs: () => {
-    const { docs } = get()
+    const { docs, tabs } = get()
     for (const meta of Object.values(docs)) meta.pdfDoc.destroy()
+    for (const tab of tabs) {
+      useAnnotationStore.getState().clearTab(tab.id)
+      useFormStore.getState().clearTab(tab.id)
+    }
+    useUIStore.getState().setSelectedAnnotId(null)
+    useUIStore.getState().setSearchMatches([])
+    useUIStore.getState().setCurrentMatchIndex(0)
     set({ tabs: [], activeTabId: null, docs: {} })
   },
 
