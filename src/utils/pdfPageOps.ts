@@ -103,12 +103,21 @@ export async function addTextWatermark(
   const h = hex.replace('#', '')
   const color = rgb(parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255)
 
+  // cos(45°) = sin(45°), so one constant covers both axes.
+  const cos45 = Math.cos(Math.PI / 4)
+
   for (const page of doc.getPages()) {
     const { width, height } = page.getSize()
     const textWidth = font.widthOfTextAtSize(text, fontSize)
+    // pdf-lib rotates around the anchor (x, y). Solve so the text bounding-box
+    // centre lands at (width/2, height/2) after the 45° rotation:
+    //   cx = x + (textWidth/2 - fontSize/2)*cos45  →  x = width/2  - (textWidth - fontSize)/2 * cos45
+    //   cy = y + (textWidth/2 + fontSize/2)*cos45  →  y = height/2 - (textWidth + fontSize)/2 * cos45
+    const x = width  / 2 - (textWidth - fontSize) / 2 * cos45
+    const y = height / 2 - (textWidth + fontSize) / 2 * cos45
     page.drawText(text, {
-      x: (width - textWidth) / 2,
-      y: (height - fontSize) / 2,
+      x,
+      y,
       size: fontSize,
       font,
       color,
