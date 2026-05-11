@@ -4,7 +4,7 @@ import { useUIStore } from '../stores/uiStore'
 
 export function StatusBar() {
   const { activeTabId, activeMeta, activeDoc, activeTabData } = useDocumentStore()
-  const { getAnnotations, activeTool } = useAnnotationStore()
+  const { getAnnotations, activeTool, stampLabel } = useAnnotationStore()
   const meta = activeMeta()
   const doc = activeDoc()
   const tabData = activeTabData()
@@ -22,8 +22,6 @@ export function StatusBar() {
 
   const annotCount = getAnnotations(activeTabId).length
   const isDirty = tabData?.isDirty ?? false
-
-  const { stampLabel } = useAnnotationStore()
 
   const toolLabel: Record<string, string> = {
     select: 'Select',
