@@ -6,7 +6,7 @@ const SECTIONS = [
   {
     title: 'File',
     shortcuts: [
-      ['Ctrl+O', 'Open file(s)'],
+      ['Ctrl+O / Ctrl+T', 'Open file(s) / new tab'],
       ['Ctrl+S', 'Save'],
       ['Ctrl+Shift+S', 'Save As'],
       ['Ctrl+W', 'Close tab'],
@@ -28,6 +28,7 @@ const SECTIONS = [
       ['Ctrl+L', 'Toggle fullscreen'],
       ['F5', 'Presentation mode (Esc to exit)'],
       ['⟳ button', 'Rotate view (display only)'],
+      ['Space+drag / middle-click drag', 'Pan / scroll'],
       ['PgDn / PgUp', 'Next / previous page'],
       ['Ctrl+Home / End', 'First / last page'],
     ]

@@ -790,6 +790,7 @@ ${pagesHtml}
       if (tag === 'INPUT' || tag === 'TEXTAREA') return
 
       if (mod && e.key === 'o') { e.preventDefault(); handleOpen() }
+      if (mod && e.key === 't') { e.preventDefault(); handleOpen() }
       if (mod && e.key === 'p') { e.preventDefault(); handlePrint() }
       if (mod && e.key === 'l') { e.preventDefault(); handleFullscreen() }
       if (e.key === 'F5') { e.preventDefault(); togglePresentationMode() }

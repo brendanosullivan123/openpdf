@@ -433,6 +433,69 @@ export function PdfViewer() {
     }
   }, [tabId, activeMeta, setZoom])
 
+  // Space+drag and middle-click pan
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container) return
+    let spaceDown = false
+    let panning = false
+    let lastX = 0
+    let lastY = 0
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'Space' && e.target === document.body) {
+        e.preventDefault()
+        spaceDown = true
+        container.style.cursor = 'grab'
+      }
+    }
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space') {
+        spaceDown = false
+        if (!panning) container.style.cursor = ''
+      }
+    }
+    const onMouseDown = (e: MouseEvent) => {
+      if (e.button === 1 || (e.button === 0 && spaceDown)) {
+        e.preventDefault()
+        panning = true
+        lastX = e.clientX
+        lastY = e.clientY
+        container.style.cursor = 'grabbing'
+      }
+    }
+    const onMouseMove = (e: MouseEvent) => {
+      if (!panning) return
+      const dx = e.clientX - lastX
+      const dy = e.clientY - lastY
+      container.scrollLeft -= dx
+      container.scrollTop -= dy
+      lastX = e.clientX
+      lastY = e.clientY
+    }
+    const onMouseUp = (e: MouseEvent) => {
+      if (panning) {
+        panning = false
+        container.style.cursor = spaceDown ? 'grab' : ''
+      }
+      if (e.button === 1) e.preventDefault()
+    }
+
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('keyup', onKeyUp)
+    container.addEventListener('mousedown', onMouseDown)
+    window.addEventListener('mousemove', onMouseMove)
+    window.addEventListener('mouseup', onMouseUp)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keyup', onKeyUp)
+      container.removeEventListener('mousedown', onMouseDown)
+      window.removeEventListener('mousemove', onMouseMove)
+      window.removeEventListener('mouseup', onMouseUp)
+      container.style.cursor = ''
+    }
+  }, [])
+
   // Text search: rebuild match list when query or doc changes
   useEffect(() => {
     if (!pdfDoc || !searchVisible || !searchQuery.trim()) {
