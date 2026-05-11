@@ -1152,6 +1152,26 @@ export function PdfViewer() {
                 window.getSelection()?.removeAllRanges()
               }
             },
+            {
+              label: 'Correct text…',
+              action: () => {
+                // Place a freetext box at the selection; its opaque background covers the original text
+                const rects = textCtxMenu.rects
+                if (rects.length === 0) return
+                const minX = Math.min(...rects.map(r => r.x))
+                const maxX = Math.max(...rects.map(r => r.x + r.w))
+                const maxY = Math.max(...rects.map(r => r.y + r.h))
+                setPendingText({
+                  pageIndex: textCtxMenu.pageIndex,
+                  pdfX: minX,
+                  pdfY: maxY,
+                  screenX: textCtxMenu.x,
+                  screenY: textCtxMenu.y,
+                })
+                setPendingValue(textCtxMenu.text)
+                window.getSelection()?.removeAllRanges()
+              }
+            },
           ]}
         />
       )}
