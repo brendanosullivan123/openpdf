@@ -1,12 +1,12 @@
 [package]
-name = "openpdf"
+name = "pdfbos"
 version = "0.1.0"
-description = "Personal PDF editor and reader"
+description = "PDF BOS — personal PDF editor and reader"
 authors = ["Brendan O'Sullivan"]
 edition = "2021"
 
 [lib]
-name = "openpdf_lib"
+name = "pdfbos_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

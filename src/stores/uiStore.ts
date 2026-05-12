@@ -71,7 +71,7 @@ export const useUIStore = create<UIState>()(
       bumpLayerRevision: () => set((s) => ({ layerRevision: s.layerRevision + 1 })),
     }),
     {
-      name: 'openpdf-ui-prefs',
+      name: 'pdfbos-ui-prefs',
       // Only persist user preferences, not transient session state
       partialize: (s) => ({
         theme: s.theme,

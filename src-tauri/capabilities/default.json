@@ -1,6 +1,6 @@
 {
   "identifier": "default",
-  "description": "Default permissions for OpenPDF",
+  "description": "Default permissions for PDF BOS",
   "windows": ["main"],
   "permissions": [
     "core:default",

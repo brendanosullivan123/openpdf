@@ -1,13 +1,14 @@
 {
-  "name": "openpdf",
+  "name": "pdfbos",
   "type": "module",
   "version": "0.1.0",
-  "description": "Personal PDF editor and reader — no ads, no accounts, no telemetry",
+  "description": "PDF BOS — personal PDF editor and reader",
   "scripts": {
     "dev": "tauri dev",
     "dev:vite": "vite",
     "build": "tauri build",
-    "build:vite": "vite build"
+    "build:vite": "vite build",
+    "install:local": "npm run build && powershell -NoProfile -Command \"$exe = Get-ChildItem 'src-tauri/target/release/bundle/nsis/*-setup.exe' | Select-Object -First 1; if (-not $exe) { throw 'No installer found' }; Start-Process -FilePath $exe.FullName -ArgumentList '/S' -Wait; Write-Host \\\"Installed: $($exe.Name)\\\"\""
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2",

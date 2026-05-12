@@ -30,7 +30,7 @@ export function WelcomeScreen({ onOpen, onOpenPath }: Props) {
   return (
     <div className="flex flex-col items-center justify-center h-full gap-4 text-gray-500 dark:text-gray-400 select-none overflow-y-auto py-8">
       <div className="text-6xl">📄</div>
-      <h1 className="text-2xl font-semibold text-gray-700 dark:text-gray-300">OpenPDF</h1>
+      <h1 className="text-2xl font-semibold text-gray-700 dark:text-gray-300">PDF BOS</h1>
       <p className="text-sm">No ads. No accounts. No telemetry.</p>
       <button
         onClick={onOpen}

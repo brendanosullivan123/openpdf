@@ -196,7 +196,7 @@ export const useAnnotationStore = create<AnnotationState>()(
   }
   }),
   {
-    name: 'openpdf-annot-prefs',
+    name: 'pdfbos-annot-prefs',
     // Only persist tool settings, not per-tab annotation data
     partialize: (s) => ({
       activeColor: s.activeColor,

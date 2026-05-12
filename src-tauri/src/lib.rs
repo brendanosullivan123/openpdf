@@ -115,7 +115,7 @@ async fn convert_office_to_pdf(path: String) -> Result<Vec<u8>, String> {
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_millis();
-    let temp_pdf = temp_dir.join(format!("openpdf_convert_{}.pdf", ts));
+    let temp_pdf = temp_dir.join(format!("pdfbos_convert_{}.pdf", ts));
     let temp_pdf_str = temp_pdf.to_str().ok_or("Invalid temp path")?;
 
     let script_body = match ext.as_str() {
@@ -152,7 +152,7 @@ $ppt.Quit()
         _ => return Err(format!("Unsupported file type: .{}", ext)),
     };
 
-    let script_path = temp_dir.join(format!("openpdf_convert_{}.ps1", ts));
+    let script_path = temp_dir.join(format!("pdfbos_convert_{}.ps1", ts));
     fs::write(&script_path, script_body).map_err(|e| e.to_string())?;
 
     let result = Command::new("powershell")

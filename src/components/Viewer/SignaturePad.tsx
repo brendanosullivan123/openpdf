@@ -2,7 +2,7 @@ import { useRef, useEffect, useState, useCallback } from 'react'
 
 const PAD_W = 360
 const PAD_H = 130
-const STORAGE_KEY = 'openpdf_signatures'
+const STORAGE_KEY = 'pdfbos_signatures'
 
 interface SavedSig {
   id: string

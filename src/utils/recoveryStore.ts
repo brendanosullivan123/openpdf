@@ -1,4 +1,4 @@
-const DB_NAME = 'openpdf_recovery'
+const DB_NAME = 'pdfbos_recovery'
 const STORE = 'sessions'
 const DB_VERSION = 1
 
