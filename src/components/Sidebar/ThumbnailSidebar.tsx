@@ -94,7 +94,12 @@ export function ThumbnailSidebar({ onOcrPage }: Props) {
       if (activeTabId) useDocumentStore.getState().setCurrentPage(activeTabId, pageNum)
       return
     }
-    const viewerPage = document.querySelector(`[data-page="${pageNum}"]`) as HTMLElement | null
+    // Both the sidebar thumbnail and the main viewer page carry a [data-page]
+    // attribute. Scope the lookup to the viewer container so we don't end up
+    // scrolling the sidebar's own thumbnail (which is what document.querySelector
+    // would find — the sidebar comes first in the DOM).
+    const viewer = document.querySelector('.pdf-viewer-container')
+    const viewerPage = viewer?.querySelector(`[data-page="${pageNum}"]`) as HTMLElement | null
     viewerPage?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
@@ -269,7 +274,7 @@ export function ThumbnailSidebar({ onOcrPage }: Props) {
           <div
             data-page={pageNum}
             draggable
-            onClick={() => !ctxMenu && scrollToPage(pageNum)}
+            onClick={() => scrollToPage(pageNum)}
             onContextMenu={(e) => {
               e.preventDefault()
               setCtxMenu({ pageNum, x: e.clientX, y: e.clientY })

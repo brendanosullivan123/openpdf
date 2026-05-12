@@ -3,9 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <title>PDF BOS</title>
+    <!--
+      CSP is managed entirely by this meta tag — src-tauri/tauri.conf.json sets csp: null and does NOT inject one.
+      connect-src allows the jsdelivr CDN so tesseract.js can download non-English traineddata
+      on first OCR use (cached to IndexedDB after). English ships bundled in /tesseract/.
+    -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src blob: 'self'"
+      content="default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src blob: 'self'; connect-src 'self' https://cdn.jsdelivr.net"
     />
   </head>
   <body>

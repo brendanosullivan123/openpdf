@@ -41,13 +41,24 @@ export interface OcrPreviewResult {
   lines: Array<{ text: string; avgConfidence: number }>
 }
 
+// Bundled tesseract assets live under /public/tesseract/ (worker, all wasm core
+// variants, and eng.traineddata). Non-English traineddata is fetched from the
+// jsdelivr CDN on first use and cached by tesseract.js in IndexedDB.
+// Paths must be absolute so the blob-URL worker resolves them against the app origin.
+const BUNDLED_LANGS = new Set(['eng'])
+const tesseractOptions = (lang: string) => ({
+  workerPath: '/tesseract/worker.min.js',
+  corePath: '/tesseract/',
+  ...(BUNDLED_LANGS.has(lang) ? { langPath: '/tesseract/' } : {}),
+})
+
 export async function runOcrPreviewPage(
   pdfDoc: PDFDocumentProxy,
   pageIndex: number,
   lang: string
 ): Promise<OcrPreviewResult> {
-  const { createWorker } = await import('tesseract.js')
-  const worker = await createWorker(lang)
+  const { createWorker, OEM } = await import('tesseract.js')
+  const worker = await createWorker(lang, OEM.LSTM_ONLY, tesseractOptions(lang))
   try {
     const pdfPage = await pdfDoc.getPage(pageIndex + 1)
     const canvas = await renderPageToCanvas(pdfPage, OCR_RENDER_SCALE)
@@ -94,10 +105,10 @@ export async function runOcr(
   cancelledRef: { current: boolean },
   lang = 'eng'
 ): Promise<Uint8Array> {
-  const { createWorker } = await import('tesseract.js')
+  const { createWorker, OEM } = await import('tesseract.js')
 
   onProgress({ current: 0, total: pageIndices.length, status: 'Loading OCR engine…' })
-  const worker = await createWorker(lang)
+  const worker = await createWorker(lang, OEM.LSTM_ONLY, tesseractOptions(lang))
 
   try {
     const libDoc = await PDFDocument.load(bytes)

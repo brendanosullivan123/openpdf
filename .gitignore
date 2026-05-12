@@ -5,3 +5,9 @@ src-tauri/target/
 src-tauri/gen/
 .DS_Store
 *.log
+
+# Bundled tesseract assets (47 MB) — regenerate via the snippet in
+# public/tesseract/README.md after a fresh npm install.
+public/tesseract/*.js
+public/tesseract/*.wasm
+public/tesseract/*.traineddata

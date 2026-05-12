@@ -405,8 +405,10 @@ export function PdfViewer() {
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey) return
       e.preventDefault()
-      const cur = activeMeta()?.zoom ?? 1.0
-      if (cur < 0) return
+      const rawZoom = activeMeta()?.zoom ?? 1.0
+      // -1 = fit-width, -2 = fit-page. Resolve to the actual numeric scale so
+      // ctrl+scroll always works, regardless of the current view mode.
+      const cur = rawZoom < 0 ? computeScale(baseSize) : rawZoom
       const delta = e.deltaY > 0 ? -0.05 : 0.05
       const next = parseFloat(Math.min(5, Math.max(0.1, cur + delta)).toFixed(2))
       // Zoom around cursor: keep the content point under the cursor fixed
@@ -425,7 +427,7 @@ export function PdfViewer() {
     }
     container.addEventListener('wheel', onWheel, { passive: false })
     return () => container.removeEventListener('wheel', onWheel)
-  }, [tabId, activeMeta, setZoom])
+  }, [tabId, activeMeta, setZoom, computeScale, baseSize])
 
   // Pinch-to-zoom (touch devices)
   useEffect(() => {

@@ -462,11 +462,14 @@ export function AnnotationLayer({ tabId, pageIndex, pageWidthPt, pageHeightPt, s
         style={{
           position: 'absolute', top: 0, left: 0,
           width: svgW, height: svgH,
-          pointerEvents: activeTool === 'select' ? 'none' : 'all',
+          // Never capture clicks on the SVG itself — drawing-tool mousedowns must
+          // reach the underlying page, and selection-clearing on empty-area clicks
+          // is handled by PdfViewer / the Esc key. Per-annotation <g> elements set
+          // pointerEvents: 'all' on themselves so their own clicks still work.
+          pointerEvents: 'none',
           overflow: 'visible', zIndex: 10
         }}
         viewBox={`0 0 ${svgW} ${svgH}`}
-        onClick={() => setSelectedAnnotId(null)}
       >
         {annotations.map(renderAnnotation)}
       </svg>

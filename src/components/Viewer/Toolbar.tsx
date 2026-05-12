@@ -367,7 +367,7 @@ function ToolsMenu({ hasDoc, onMerge, onExportPng, onExportAllPng, onExportText,
         Tools ▾
       </button>
       {open && (
-        <div className="absolute top-full left-0 mt-1 z-50 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded shadow-lg py-1 min-w-[180px]">
+        <div className="absolute top-full left-0 mt-1 z-50 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded shadow-lg py-1 min-w-[180px] max-h-[70vh] overflow-y-auto">
           <div className="px-3 py-1 text-[10px] text-gray-400 uppercase tracking-wide">Document</div>
           {item('Document properties…', onProperties, !hasDoc)}
           <div className="border-t border-gray-200 dark:border-gray-700 my-1" />
