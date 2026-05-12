@@ -255,9 +255,61 @@ export function ThumbnailSidebar({ onOcrPage }: Props) {
 
   const currentPage = meta?.currentPage ?? 1
 
+  // Action-toolbar buttons: each operates on the currently-visible page.
+  // Drag-to-reorder remains the primary way to move pages around.
+  const ToolbarBtn = ({ onClick, disabled, title, d }: {
+    onClick: () => void; disabled?: boolean; title: string; d: string
+  }) => (
+    <button
+      onClick={onClick}
+      disabled={disabled || busy}
+      title={title}
+      aria-label={title}
+      className="w-7 h-7 flex items-center justify-center rounded text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700 disabled:opacity-30 disabled:cursor-not-allowed"
+    >
+      <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor"
+        strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+        <path d={d} />
+      </svg>
+    </button>
+  )
+
   return (
     <>
     <div ref={containerRef} className="flex flex-col items-center gap-1 py-2 px-1 relative select-none">
+      {/* Page action toolbar — sticky at the top of the panel */}
+      <div className="sticky top-0 z-10 w-full -mx-1 px-1 py-1 bg-gray-50/95 dark:bg-gray-800/95 backdrop-blur border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
+        <span className="text-[10px] uppercase tracking-wide text-gray-400 px-1" title={`Operating on page ${currentPage}`}>
+          p.{currentPage}
+        </span>
+        <div className="flex items-center gap-0.5">
+          <ToolbarBtn title={`Rotate page ${currentPage} 90° CCW`}
+            onClick={() => doRotate(currentPage, -90)}
+            d="M4 10a6 6 0 1 0 1.76-4.24 M4 4v5h5" />
+          <ToolbarBtn title={`Rotate page ${currentPage} 90° CW`}
+            onClick={() => doRotate(currentPage, 90)}
+            d="M16 10a6 6 0 1 1-1.76-4.24 M16 4v5h-5" />
+          <span className="w-px h-4 bg-gray-300 dark:bg-gray-600 mx-0.5" />
+          <ToolbarBtn title={`Insert blank page after page ${currentPage}`}
+            onClick={() => doInsertBlank(currentPage)}
+            d="M5 4h7l3 3v9H5z M10 9v6 M7 12h6" />
+          <ToolbarBtn title={`Insert pages from PDF after page ${currentPage}`}
+            onClick={() => doInsertFromPdf(currentPage)}
+            d="M5 6h7l3 3v8H5z M3 4h7l3 3v1 M10 11v4 M8 13h4" />
+          <ToolbarBtn title={`Duplicate page ${currentPage}`}
+            onClick={() => doDuplicatePage(currentPage)}
+            d="M7 3h7l3 3v9H7z M3 7v10h10" />
+          <ToolbarBtn title={`Extract page ${currentPage} to a new PDF`}
+            onClick={() => doExtractPage(currentPage)}
+            d="M5 4h7l3 3v9H5z M10 8v6 M7 11l3 3 3-3" />
+          <span className="w-px h-4 bg-gray-300 dark:bg-gray-600 mx-0.5" />
+          <ToolbarBtn title={numPages <= 1 ? 'Cannot delete the only page' : `Delete page ${currentPage}`}
+            disabled={numPages <= 1}
+            onClick={() => doDelete(currentPage)}
+            d="M4 6h12 M7 6V4h6v2 M6 6l1 11h6l1-11 M9 9v5 M11 9v5" />
+        </div>
+      </div>
+
       {busy && (
         <div className="absolute inset-0 flex items-center justify-center bg-white/70 dark:bg-gray-800/70 z-40">
           <span className="text-xs text-gray-500">Working…</span>
