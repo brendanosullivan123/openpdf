@@ -690,7 +690,10 @@ ${pagesHtml}
       if (activeTabId) useDocumentStore.getState().setCurrentPage(activeTabId, pageNum)
       return
     }
-    const el = document.querySelector(`[data-page="${pageNum}"]`) as HTMLElement | null
+    // Scope to the viewer container — both the sidebar thumbnails and the
+    // viewer pages carry [data-page] and the sidebar comes first in the DOM.
+    const viewer = document.querySelector('.pdf-viewer-container')
+    const el = viewer?.querySelector(`[data-page="${pageNum}"]`) as HTMLElement | null
     el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
@@ -926,6 +929,10 @@ ${pagesHtml}
       const numPages = activeDoc()?.numPages ?? 0
       if (e.key === 'PageDown' && !mod) { e.preventDefault(); scrollToPage(Math.min(numPages, (meta?.currentPage ?? 1) + 1)) }
       if (e.key === 'PageUp' && !mod) { e.preventDefault(); scrollToPage(Math.max(1, (meta?.currentPage ?? 1) - 1)) }
+      // Arrow keys jump to the top of the next / previous page (input/textarea
+      // already excluded above, so this won't fight cursor movement in fields).
+      if (e.key === 'ArrowRight' && !mod) { e.preventDefault(); scrollToPage(Math.min(numPages, (meta?.currentPage ?? 1) + 1)) }
+      if (e.key === 'ArrowLeft' && !mod) { e.preventDefault(); scrollToPage(Math.max(1, (meta?.currentPage ?? 1) - 1)) }
       if (e.key === 'Home' && mod) { e.preventDefault(); scrollToPage(1) }
       if (e.key === 'End' && mod) { e.preventDefault(); scrollToPage(numPages) }
 

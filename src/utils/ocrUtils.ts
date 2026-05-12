@@ -46,10 +46,16 @@ export interface OcrPreviewResult {
 // jsdelivr CDN on first use and cached by tesseract.js in IndexedDB.
 // Paths must be absolute so the blob-URL worker resolves them against the app origin.
 const BUNDLED_LANGS = new Set(['eng'])
-const tesseractOptions = (lang: string) => ({
+
+// Build the createWorker options. The optional logger forwards tesseract's
+// internal phase events ("loading tesseract core", "loading language traineddata",
+// "initializing api", "recognizing text", etc.) so the user sees movement during
+// the long initial load (worker.min.js → wasm → traineddata can take ~5–15 s).
+const tesseractOptions = (lang: string, logger?: (m: { status: string; progress: number }) => void) => ({
   workerPath: '/tesseract/worker.min.js',
   corePath: '/tesseract/',
   ...(BUNDLED_LANGS.has(lang) ? { langPath: '/tesseract/' } : {}),
+  ...(logger ? { logger } : {}),
 })
 
 export async function runOcrPreviewPage(
@@ -58,7 +64,8 @@ export async function runOcrPreviewPage(
   lang: string
 ): Promise<OcrPreviewResult> {
   const { createWorker, OEM } = await import('tesseract.js')
-  const worker = await createWorker(lang, OEM.LSTM_ONLY, tesseractOptions(lang))
+  const worker = await createWorker(lang, OEM.LSTM_ONLY, tesseractOptions(lang,
+    (m) => console.log('[ocr]', m.status, Math.round((m.progress ?? 0) * 100) + '%')))
   try {
     const pdfPage = await pdfDoc.getPage(pageIndex + 1)
     const canvas = await renderPageToCanvas(pdfPage, OCR_RENDER_SCALE)
@@ -107,8 +114,25 @@ export async function runOcr(
 ): Promise<Uint8Array> {
   const { createWorker, OEM } = await import('tesseract.js')
 
+  // Wire tesseract's internal logger to the progress modal so the user sees the
+  // load phases ("loading tesseract core", "loading eng.traineddata", etc.)
+  // instead of a frozen "Loading OCR engine…" while ~10 MB of assets initialise.
+  let recognising = false
+  const tessLogger = (m: { status: string; progress: number }) => {
+    const pct = Math.round((m.progress ?? 0) * 100)
+    console.log('[ocr]', m.status, pct + '%')
+    if (recognising) return  // suppress per-page recognition spam — page counter is more informative
+    onProgress({ current: 0, total: pageIndices.length, status: `${m.status} ${pct}%` })
+  }
+
   onProgress({ current: 0, total: pageIndices.length, status: 'Loading OCR engine…' })
-  const worker = await createWorker(lang, OEM.LSTM_ONLY, tesseractOptions(lang))
+  let worker
+  try {
+    worker = await createWorker(lang, OEM.LSTM_ONLY, tesseractOptions(lang, tessLogger))
+  } catch (e) {
+    throw new Error(`Failed to initialise OCR worker — ${e}`)
+  }
+  recognising = true
 
   try {
     const libDoc = await PDFDocument.load(bytes)
