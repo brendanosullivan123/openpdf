@@ -18,6 +18,9 @@ interface DocumentState {
   tabs: DocumentTab[]
   activeTabId: string | null
   docs: Record<string, DocMeta>
+  // Per-tab op-undo: stack of previous rawBytes snapshots for non-annotation
+  // operations (watermark, OCR, header/footer, etc). Cap depth at 10 per tab.
+  opUndoStack: Record<string, Uint8Array[]>
 
   openFile: (filePath: string | null, fileName: string, data: Uint8Array, password?: string) => Promise<string>
   reloadFromBytes: (tabId: string, bytes: Uint8Array) => Promise<void>
@@ -29,16 +32,26 @@ interface DocumentState {
 
   closeAllTabs: () => void
 
+  // Op-undo helpers — call pushOpUndo(tabId, currentBytes) before mutating, then
+  // popOpUndo(tabId) to retrieve the previous bytes for restoration. The caller
+  // is responsible for feeding the popped bytes back into reloadFromBytes.
+  pushOpUndo: (tabId: string, prevBytes: Uint8Array) => void
+  popOpUndo: (tabId: string) => Uint8Array | null
+  hasOpUndo: (tabId: string) => boolean
+
   activeDoc: () => PDFDocumentProxy | null
   activeMeta: () => DocMeta | null
   activeTabData: () => DocumentTab | null
   activeBytes: () => Uint8Array | null
 }
 
+const OP_UNDO_DEPTH = 10
+
 export const useDocumentStore = create<DocumentState>((set, get) => ({
   tabs: [],
   activeTabId: null,
   docs: {},
+  opUndoStack: {},
 
   openFile: async (filePath, fileName, data, password) => {
     const id = uuid()
@@ -67,11 +80,13 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   },
 
   closeTab: (tabId) => {
-    const { tabs, docs, activeTabId } = get()
+    const { tabs, docs, activeTabId, opUndoStack } = get()
     docs[tabId]?.pdfDoc.destroy()
     const remaining = tabs.filter((t) => t.id !== tabId)
     const newDocs = { ...docs }
     delete newDocs[tabId]
+    const newOpUndo = { ...opUndoStack }
+    delete newOpUndo[tabId]
     const newActive =
       activeTabId === tabId
         ? (remaining.length > 0 ? remaining[remaining.length - 1].id : null)
@@ -83,7 +98,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       useUIStore.getState().setSearchMatches([])
       useUIStore.getState().setCurrentMatchIndex(0)
     }
-    set({ tabs: remaining, activeTabId: newActive, docs: newDocs })
+    set({ tabs: remaining, activeTabId: newActive, docs: newDocs, opUndoStack: newOpUndo })
   },
 
   closeAllTabs: () => {
@@ -96,8 +111,25 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     useUIStore.getState().setSelectedAnnotId(null)
     useUIStore.getState().setSearchMatches([])
     useUIStore.getState().setCurrentMatchIndex(0)
-    set({ tabs: [], activeTabId: null, docs: {} })
+    set({ tabs: [], activeTabId: null, docs: {}, opUndoStack: {} })
   },
+
+  pushOpUndo: (tabId, prevBytes) =>
+    set((s) => {
+      const stack = s.opUndoStack[tabId] ?? []
+      const next = [...stack, prevBytes].slice(-OP_UNDO_DEPTH)
+      return { opUndoStack: { ...s.opUndoStack, [tabId]: next } }
+    }),
+
+  popOpUndo: (tabId) => {
+    const stack = get().opUndoStack[tabId] ?? []
+    if (stack.length === 0) return null
+    const prev = stack[stack.length - 1]
+    set((s) => ({ opUndoStack: { ...s.opUndoStack, [tabId]: stack.slice(0, -1) } }))
+    return prev
+  },
+
+  hasOpUndo: (tabId) => (get().opUndoStack[tabId]?.length ?? 0) > 0,
 
   setActiveTab: (tabId) => set({ activeTabId: tabId }),
 

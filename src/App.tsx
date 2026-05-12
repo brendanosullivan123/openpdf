@@ -87,7 +87,7 @@ function parsePageRanges(input: string, numPages: number): { label: string; indi
 
 export default function App() {
   const { theme, toggleSidebar, selectedAnnotId, setSelectedAnnotId, searchVisible, setSearchVisible, setSearchMatches, setCurrentMatchIndex, resetViewRotation, presentationMode, togglePresentationMode, viewMode, sidebarWidth, setSidebarWidth } = useUIStore()
-  const { openFile, activeDoc, closeTab, closeAllTabs, activeTabId, activeTabData, markDirty, activeBytes, activeMeta, setZoom } = useDocumentStore()
+  const { openFile, activeDoc, closeTab, closeAllTabs, activeTabId, activeTabData, markDirty, activeBytes, activeMeta, setZoom, pushOpUndo, popOpUndo, hasOpUndo } = useDocumentStore()
   const { undo, redo, getAnnotations, deleteAnnotation, setActiveTool, addAnnotation, updateAnnotation } = useAnnotationStore()
   const { getValues: getFormValues, clearTab: clearFormTab } = useFormStore()
 
@@ -344,17 +344,34 @@ ${pagesHtml}
     setWatermarkOpen(true)
   }
 
+  // In-place document operations: snapshot current bytes for op-undo, reload
+  // the tab with the new bytes, mark dirty. The user can then Ctrl+S to save,
+  // Ctrl+Z to undo, or close-without-save to discard. Replaces the old
+  // immediate-save-dialog model that forced a destination before any preview.
+  const applyOpInPlace = async (
+    opLabel: string,
+    run: (bytes: Uint8Array) => Promise<Uint8Array>
+  ) => {
+    const tabId = activeTabId
+    if (!tabId) return
+    const bytes = activeBytes()
+    if (!bytes) return
+    try {
+      const result = await run(bytes)
+      // Tab may have been switched mid-op — write to the captured tabId only.
+      if (useDocumentStore.getState().activeTabId !== tabId) return
+      pushOpUndo(tabId, bytes)
+      await useDocumentStore.getState().reloadFromBytes(tabId, result)
+      markDirty(tabId, true)
+      showToast(`${opLabel} applied. Ctrl+S to save · Ctrl+Z to undo.`, 'success')
+    } catch (e) {
+      showToast(`${opLabel} failed: ${e}`, 'error')
+    }
+  }
+
   const applyWatermark = async (text: string, opacity: number) => {
     setWatermarkOpen(false)
-    const bytes = activeBytes()
-    const tabData = activeTabData()
-    if (!bytes) return
-    const result = await addTextWatermark(bytes, text, { opacity })
-    const savePath = await save({
-      defaultPath: tabData?.fileName.replace(/\.pdf$/i, '_watermark.pdf') ?? 'watermark.pdf',
-      filters: [{ name: 'PDF Files', extensions: ['pdf'] }]
-    })
-    if (savePath) await invoke('write_file', { path: savePath, data: Array.from(result) })
+    await applyOpInPlace('Watermark', (bytes) => addTextWatermark(bytes, text, { opacity }))
   }
 
   const handleHeaderFooter = () => {
@@ -364,15 +381,7 @@ ${pagesHtml}
 
   const applyHeaderFooter = async (text: string, position: string) => {
     setHeaderFooterOpen(false)
-    const bytes = activeBytes()
-    const tabData = activeTabData()
-    if (!bytes) return
-    const result = await addHeaderFooter(bytes, text, { position })
-    const savePath = await save({
-      defaultPath: tabData?.fileName.replace(/\.pdf$/i, '_header.pdf') ?? 'header.pdf',
-      filters: [{ name: 'PDF Files', extensions: ['pdf'] }]
-    })
-    if (savePath) await invoke('write_file', { path: savePath, data: Array.from(result) })
+    await applyOpInPlace('Header / footer', (bytes) => addHeaderFooter(bytes, text, { position }))
   }
 
   const handleImagesToPdf = async () => {
@@ -394,33 +403,20 @@ ${pagesHtml}
   }
 
   const handleCompressPdf = async () => {
-    const bytes = activeBytes()
-    const tabData = activeTabData()
-    if (!bytes || !tabData) return
-    const { PDFDocument } = await import('pdf-lib')
-    const doc = await PDFDocument.load(bytes)
-    const compressed = await doc.save({ useObjectStreams: true })
-    const origKB = (bytes.byteLength / 1024).toFixed(0)
-    const newKB = (compressed.byteLength / 1024).toFixed(0)
-    const savePath = await save({
-      defaultPath: tabData.fileName.replace(/\.pdf$/i, '_compressed.pdf'),
-      filters: [{ name: 'PDF Files', extensions: ['pdf'] }]
+    const before = activeBytes()?.byteLength ?? 0
+    await applyOpInPlace('Compress', async (bytes) => {
+      const { PDFDocument } = await import('pdf-lib')
+      const doc = await PDFDocument.load(bytes)
+      const compressed = await doc.save({ useObjectStreams: true })
+      const newKB = (compressed.byteLength / 1024).toFixed(0)
+      const origKB = (before / 1024).toFixed(0)
+      showToast(`Compressed: ${origKB} KB → ${newKB} KB`, 'info')
+      return compressed
     })
-    if (!savePath) return
-    await invoke('write_file', { path: savePath, data: Array.from(compressed) })
-    showToast(`Compressed: ${origKB} KB → ${newKB} KB`, 'success')
   }
 
   const handleRemoveMetadata = async () => {
-    const bytes = activeBytes()
-    if (!bytes || !activeTabId) return
-    const cleaned = await removeMetadata(bytes)
-    const tabData = activeTabData()
-    const savePath = await save({
-      defaultPath: tabData?.fileName.replace(/\.pdf$/i, '_clean.pdf') ?? 'clean.pdf',
-      filters: [{ name: 'PDF Files', extensions: ['pdf'] }]
-    })
-    if (savePath) await invoke('write_file', { path: savePath, data: Array.from(cleaned) })
+    await applyOpInPlace('Remove metadata', (bytes) => removeMetadata(bytes))
   }
 
   const handleRestore = async (entry: RecoveryEntry) => {
@@ -444,15 +440,8 @@ ${pagesHtml}
 
   const handleBatesApply = async (prefix: string, startNum: number, padDigits: number, position: BatesPosition, fontSize: number) => {
     setBatesOpen(false)
-    const bytes = activeBytes()
-    const tabData = activeTabData()
-    if (!bytes) return
-    const result = await addBatesNumbers(bytes, prefix, startNum, padDigits, position, fontSize)
-    const savePath = await save({
-      defaultPath: tabData?.fileName.replace(/\.pdf$/i, '_bates.pdf') ?? 'bates.pdf',
-      filters: [{ name: 'PDF Files', extensions: ['pdf'] }]
-    })
-    if (savePath) await invoke('write_file', { path: savePath, data: Array.from(result) })
+    await applyOpInPlace('Bates numbers',
+      (bytes) => addBatesNumbers(bytes, prefix, startNum, padDigits, position, fontSize))
   }
 
   const handleExportRtf = async () => {
@@ -485,15 +474,7 @@ ${pagesHtml}
 
   const handleSanitize = async (opts: SanitizeOptions) => {
     setSanitizeOpen(false)
-    const bytes = activeBytes()
-    const tabData = activeTabData()
-    if (!bytes || !activeTabId) return
-    const cleaned = await sanitizePdf(bytes, opts)
-    const savePath = await save({
-      defaultPath: tabData?.fileName.replace(/\.pdf$/i, '_sanitized.pdf') ?? 'sanitized.pdf',
-      filters: [{ name: 'PDF Files', extensions: ['pdf'] }]
-    })
-    if (savePath) await invoke('write_file', { path: savePath, data: Array.from(cleaned) })
+    await applyOpInPlace('Sanitize', (bytes) => sanitizePdf(bytes, opts))
   }
 
   const handleResizePages = () => {
@@ -503,15 +484,8 @@ ${pagesHtml}
 
   const applyResizePages = async (sizeName: string, keepAspect: boolean) => {
     setResizePagesOpen(false)
-    const bytes = activeBytes()
-    const tabData = activeTabData()
-    if (!bytes) return
-    const resized = await resizePages(bytes, sizeName, keepAspect)
-    const savePath = await save({
-      defaultPath: tabData?.fileName.replace(/\.pdf$/i, `_${sizeName}.pdf`) ?? `resized_${sizeName}.pdf`,
-      filters: [{ name: 'PDF Files', extensions: ['pdf'] }]
-    })
-    if (savePath) await invoke('write_file', { path: savePath, data: Array.from(resized) })
+    await applyOpInPlace(`Resize → ${sizeName}`,
+      (bytes) => resizePages(bytes, sizeName, keepAspect))
   }
 
   const handleSplitPages = () => {
@@ -587,10 +561,10 @@ ${pagesHtml}
   const handleOcrStart = async (lang: string, pageMode: OcrPageMode) => {
     setOcrSetup(null)
     const pending = ocrPendingRef.current
-    if (!pending || !activeTabId) return
+    const tabId = activeTabId
+    if (!pending || !tabId) return
     const pdfDoc = activeDoc()
-    const tabData = activeTabData()
-    if (!pdfDoc || !tabData) return
+    if (!pdfDoc) return
 
     const pageIndices = pageMode === 'scanned' && pending.scannedIndices.length > 0
       ? pending.scannedIndices
@@ -603,16 +577,13 @@ ${pagesHtml}
       const result = await runOcr(pending.bytes, pdfDoc, pageIndices, setOcrProgress, ocrCancelledRef, lang)
       setOcrProgress(null)
       if (ocrCancelledRef.current) return
-
-      const savePath = await save({
-        defaultPath: tabData.fileName.replace(/\.pdf$/i, '_ocr.pdf'),
-        filters: [{ name: 'PDF Files', extensions: ['pdf'] }]
-      })
-      if (savePath) {
-        await invoke('write_file', { path: savePath, data: Array.from(result) })
-        await openFile(savePath, savePath.replace(/\\/g, '/').split('/').pop()!, result)
-        showToast('OCR complete — searchable PDF saved.', 'success')
-      }
+      if (useDocumentStore.getState().activeTabId !== tabId) return
+      // Apply OCR result in-place — user reviews searchable PDF, then Ctrl+S
+      // (or Ctrl+Z to revert to the un-OCR'd original).
+      pushOpUndo(tabId, pending.bytes)
+      await useDocumentStore.getState().reloadFromBytes(tabId, result)
+      markDirty(tabId, true)
+      showToast('OCR complete. Ctrl+S to save · Ctrl+Z to undo.', 'success')
     } catch (e) {
       setOcrProgress(null)
       showToast(`OCR failed: ${e}`, 'error')
@@ -883,7 +854,23 @@ ${pagesHtml}
       if (mod && e.shiftKey && (e.key === 'S' || e.key === 's')) { e.preventDefault(); handleSave(true) }
       else if (mod && e.key === 's') { e.preventDefault(); handleSave(false) }
       if (mod && e.shiftKey && (e.key === 'Z' || e.key === 'z')) { e.preventDefault(); if (activeTabId) redo(activeTabId) }
-      else if (mod && e.key === 'z') { e.preventDefault(); if (activeTabId) undo(activeTabId) }
+      else if (mod && e.key === 'z') {
+        e.preventDefault()
+        if (!activeTabId) return
+        // Prefer annotation undo when there's annotation history; otherwise
+        // fall back to the page-op undo stack (watermark, OCR, header/footer, etc).
+        const annotHas = (useAnnotationStore.getState().undoStack[activeTabId]?.length ?? 0) > 0
+        if (annotHas) {
+          undo(activeTabId)
+        } else if (hasOpUndo(activeTabId)) {
+          const prev = popOpUndo(activeTabId)
+          if (prev) {
+            useDocumentStore.getState().reloadFromBytes(activeTabId, prev).then(() => {
+              showToast('Reverted last operation.', 'info')
+            })
+          }
+        }
+      }
 
       // Copy/paste annotations
       if (mod && e.key === 'c' && selectedAnnotId && activeTabId) {
