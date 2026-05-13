@@ -44,19 +44,40 @@ export interface OcrPreviewResult {
 // Bundled tesseract assets live under /public/tesseract/ (worker, all wasm core
 // variants, and eng.traineddata). Non-English traineddata is fetched from the
 // jsdelivr CDN on first use and cached by tesseract.js in IndexedDB.
-// Paths must be absolute so the blob-URL worker resolves them against the app origin.
+// Paths must be absolute so the worker resolves them against the app origin.
 const BUNDLED_LANGS = new Set(['eng'])
 
-// Build the createWorker options. The optional logger forwards tesseract's
-// internal phase events ("loading tesseract core", "loading language traineddata",
-// "initializing api", "recognizing text", etc.) so the user sees movement during
-// the long initial load (worker.min.js → wasm → traineddata can take ~5–15 s).
+// Build the createWorker options.
+//   workerBlobURL: false bypasses tesseract.js's default
+//   `new Worker(URL.createObjectURL(new Blob([importScripts(workerPath)])))`
+//   dance. That blob-URL worker silently fails to load under Tauri's
+//   custom-scheme origin (https://tauri.localhost) — the blob worker can't
+//   reach the parent origin's bundled assets via importScripts. Using
+//   `new Worker(workerPath)` directly works because the worker URL is
+//   resolved as same-origin to the app.
 const tesseractOptions = (lang: string, logger?: (m: { status: string; progress: number }) => void) => ({
   workerPath: '/tesseract/worker.min.js',
   corePath: '/tesseract/',
+  workerBlobURL: false,
   ...(BUNDLED_LANGS.has(lang) ? { langPath: '/tesseract/' } : {}),
   ...(logger ? { logger } : {}),
 })
+
+// Diagnostic helper: verify the bundled tesseract assets are reachable before
+// we spawn the worker. A 404 or fetch failure here gives a clear error message
+// instead of a silent hang inside createWorker.
+async function probeTesseractAssets(): Promise<void> {
+  const paths = ['/tesseract/worker.min.js', '/tesseract/eng.traineddata', '/tesseract/tesseract-core-simd-lstm.wasm.js']
+  for (const p of paths) {
+    try {
+      const res = await fetch(p, { method: 'HEAD' })
+      console.log('[ocr] asset probe', p, res.status, res.headers.get('content-length') ?? '?', 'bytes')
+      if (!res.ok) throw new Error(`HTTP ${res.status} for ${p}`)
+    } catch (e) {
+      throw new Error(`Bundled tesseract asset not reachable: ${p} — ${e}. Re-run the regen snippet in public/tesseract/README.md and rebuild.`)
+    }
+  }
+}
 
 export async function runOcrPreviewPage(
   pdfDoc: PDFDocumentProxy,
@@ -125,10 +146,17 @@ export async function runOcr(
     onProgress({ current: 0, total: pageIndices.length, status: `${m.status} ${pct}%` })
   }
 
+  onProgress({ current: 0, total: pageIndices.length, status: 'Checking OCR assets…' })
+  await probeTesseractAssets()
+
   onProgress({ current: 0, total: pageIndices.length, status: 'Loading OCR engine…' })
   let worker
   try {
-    worker = await createWorker(lang, OEM.LSTM_ONLY, tesseractOptions(lang, tessLogger))
+    // Guard against silent hangs — createWorker should resolve in well under 60s on any machine.
+    worker = await Promise.race([
+      createWorker(lang, OEM.LSTM_ONLY, tesseractOptions(lang, tessLogger)),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('createWorker timed out after 60s — worker likely failed to load. Check devtools console for [ocr] log lines.')), 60000))
+    ]) as Awaited<ReturnType<typeof createWorker>>
   } catch (e) {
     throw new Error(`Failed to initialise OCR worker — ${e}`)
   }
