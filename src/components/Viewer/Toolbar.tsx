@@ -8,6 +8,8 @@ const ZOOM_PRESETS = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0]
 interface Props {
   onOpen: () => void
   onSave: () => void
+  onSaveAs: () => void
+  onDiagnoseOcr: () => void
   onMerge: () => void
   onExportPng: () => void
   onExportAllPng: () => void
@@ -39,7 +41,7 @@ interface Props {
   onOfficeToPdf: () => void
 }
 
-export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportAllPng, onExportText, onPrint, onFullscreen, onFlatten, onWatermark, onHeaderFooter, onImagesToPdf, onRemoveMetadata, onSplitPages, onResetForm, onRemovePassword, onExportAnnotations, onImportAnnotations, onShowShortcuts, onOcr, onProperties, onCompress, onExportFormData, onImportFormData, onResizePages, onSanitize, onBatesNumbers, onExportRtf, onExportHtml, onExportDocx, onOfficeToPdf }: Props) {
+export function Toolbar({ onOpen, onSave, onSaveAs, onDiagnoseOcr, onMerge, onExportPng, onExportAllPng, onExportText, onPrint, onFullscreen, onFlatten, onWatermark, onHeaderFooter, onImagesToPdf, onRemoveMetadata, onSplitPages, onResetForm, onRemovePassword, onExportAnnotations, onImportAnnotations, onShowShortcuts, onOcr, onProperties, onCompress, onExportFormData, onImportFormData, onResizePages, onSanitize, onBatesNumbers, onExportRtf, onExportHtml, onExportDocx, onOfficeToPdf }: Props) {
   const { activeTabId, activeMeta, activeDoc, setZoom } = useDocumentStore()
   const {
     searchVisible, searchQuery, setSearchVisible, setSearchQuery,
@@ -96,6 +98,7 @@ export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportAllPng, 
       {/* File actions */}
       <button onClick={onOpen} className="toolbar-btn" title="Open (Ctrl+O)" aria-label="Open">📂</button>
       <button onClick={onSave} className="toolbar-btn" title="Save (Ctrl+S)" aria-label="Save" disabled={!activeTabId}>💾</button>
+      <button onClick={onSaveAs} className="toolbar-btn" title="Save As… (Ctrl+Shift+S or F12)" aria-label="Save As" disabled={!activeTabId}>💾⇣</button>
       <button onClick={onPrint} className="toolbar-btn" title="Print (Ctrl+P)" aria-label="Print" disabled={!activeTabId}>🖨</button>
       <button onClick={onFullscreen} className="toolbar-btn" title="Fullscreen (Ctrl+L)" aria-label="Fullscreen">⛶</button>
       <button
@@ -107,6 +110,8 @@ export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportAllPng, 
       >▶</button>
       <ToolsMenu
         hasDoc={!!activeTabId}
+        onSaveAs={onSaveAs}
+        onDiagnoseOcr={onDiagnoseOcr}
         onMerge={onMerge}
         onExportPng={onExportPng}
         onExportAllPng={onExportAllPng}
@@ -306,8 +311,10 @@ export function Toolbar({ onOpen, onSave, onMerge, onExportPng, onExportAllPng, 
   )
 }
 
-function ToolsMenu({ hasDoc, onMerge, onExportPng, onExportAllPng, onExportText, onFlatten, onWatermark, onHeaderFooter, onExportAnnotations, onImportAnnotations, onImagesToPdf, onRemoveMetadata, onSplitPages, onResetForm, onRemovePassword, onOcr, onProperties, onCompress, onExportFormData, onImportFormData, onResizePages, onSanitize, onBatesNumbers, onExportRtf, onExportHtml, onExportDocx, onOfficeToPdf }: {
+function ToolsMenu({ hasDoc, onSaveAs, onDiagnoseOcr, onMerge, onExportPng, onExportAllPng, onExportText, onFlatten, onWatermark, onHeaderFooter, onExportAnnotations, onImportAnnotations, onImagesToPdf, onRemoveMetadata, onSplitPages, onResetForm, onRemovePassword, onOcr, onProperties, onCompress, onExportFormData, onImportFormData, onResizePages, onSanitize, onBatesNumbers, onExportRtf, onExportHtml, onExportDocx, onOfficeToPdf }: {
   hasDoc: boolean
+  onSaveAs: () => void
+  onDiagnoseOcr: () => void
   onMerge: () => void
   onExportPng: () => void
   onExportAllPng: () => void
@@ -372,6 +379,7 @@ function ToolsMenu({ hasDoc, onMerge, onExportPng, onExportAllPng, onExportText,
           {item('Document properties…', onProperties, !hasDoc)}
           <div className="border-t border-gray-200 dark:border-gray-700 my-1" />
           <div className="px-3 py-1 text-[10px] text-gray-400 uppercase tracking-wide">File</div>
+          {item('Save As…  (Ctrl+Shift+S · F12)', onSaveAs, !hasDoc)}
           {item('Merge PDFs…', onMerge)}
           {item('Images → PDF…', onImagesToPdf)}
           {item('Office → PDF (Word/Excel/PPT)…', onOfficeToPdf)}
@@ -403,6 +411,7 @@ function ToolsMenu({ hasDoc, onMerge, onExportPng, onExportAllPng, onExportText,
           <div className="border-t border-gray-200 dark:border-gray-700 my-1" />
           <div className="px-3 py-1 text-[10px] text-gray-400 uppercase tracking-wide">OCR</div>
           {item('Run OCR (make searchable)…', onOcr, !hasDoc)}
+          {item('Diagnose OCR…', onDiagnoseOcr)}
           <div className="border-t border-gray-200 dark:border-gray-700 my-1" />
           <div className="px-3 py-1 text-[10px] text-gray-400 uppercase tracking-wide">Security</div>
           {item('Remove password (Save As…)', onRemovePassword, !hasDoc)}

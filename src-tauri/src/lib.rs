@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
@@ -196,11 +197,40 @@ $ppt.Quit()
     Ok(pdf_bytes)
 }
 
+// Per-window initial-path map. Keyed by Tauri window label. The frontend's
+// startup effect calls get_open_with_path() and we consume (remove) the entry
+// so the same file isn't reopened on every call.
 #[tauri::command]
-async fn get_open_with_path(app: AppHandle) -> Option<String> {
-    let state = app.state::<Mutex<Option<String>>>();
-    let guard = state.lock().unwrap();
-    guard.clone()
+async fn get_open_with_path(window: tauri::Window) -> Option<String> {
+    let state = window.app_handle().state::<Mutex<HashMap<String, String>>>();
+    let mut map = state.lock().unwrap();
+    map.remove(window.label())
+}
+
+// Spawn a brand-new Tauri webview window pointing at the same React app, with
+// `path` queued as that window's initial open-with file. Used by the tab
+// right-click "Open in new window" feature.
+#[tauri::command]
+async fn spawn_window_with_pdf(app: AppHandle, path: String) -> Result<(), String> {
+    use tauri::{WebviewUrl, WebviewWindowBuilder};
+    let label = format!(
+        "w{}",
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_millis()
+    );
+    {
+        let state = app.state::<Mutex<HashMap<String, String>>>();
+        state.lock().unwrap().insert(label.clone(), path);
+    }
+    WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("index.html".into()))
+        .title("PDF BOS")
+        .inner_size(1200.0, 800.0)
+        .min_inner_size(600.0, 400.0)
+        .build()
+        .map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -210,9 +240,32 @@ pub fn run() {
         .skip(1)
         .find(|a| a.to_lowercase().ends_with(".pdf"));
 
+    // Per-window initial-open paths. Seeded with the first-launch argv under
+    // the "main" label; later entries are added by spawn_window_with_pdf and
+    // by the single-instance handler.
+    let mut initial_paths: HashMap<String, String> = HashMap::new();
+    if let Some(p) = open_with_path {
+        initial_paths.insert("main".to_string(), p);
+    }
+
     tauri::Builder::default()
+        // Single-instance: if a second copy of PDF BOS is launched (e.g. user
+        // double-clicks another PDF in Explorer with PDF BOS as the default
+        // handler), forward the argv to the existing instance instead of
+        // spawning a new OS process. The main window receives an
+        // `open-file-request` event and opens it as a new tab.
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            use tauri::Emitter;
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.set_focus();
+                let _ = window.unminimize();
+            }
+            if let Some(path) = argv.iter().skip(1).find(|a| a.to_lowercase().ends_with(".pdf")) {
+                let _ = app.emit("open-file-request", path.clone());
+            }
+        }))
         .plugin(tauri_plugin_dialog::init())
-        .manage(Mutex::new(open_with_path))
+        .manage(Mutex::new(initial_paths))
         .invoke_handler(tauri::generate_handler![
             read_file,
             write_file,
@@ -220,6 +273,7 @@ pub fn run() {
             add_recent_file,
             print_window,
             get_open_with_path,
+            spawn_window_with_pdf,
             open_url,
             convert_office_to_pdf,
         ])

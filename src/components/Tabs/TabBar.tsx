@@ -1,5 +1,7 @@
 import { useState } from 'react'
+import { invoke } from '@tauri-apps/api/core'
 import { useDocumentStore } from '../../stores/documentStore'
+import { showToast } from '../../stores/toastStore'
 
 interface Props {
   onOpen: () => void
@@ -74,6 +76,18 @@ export function TabBar({ onOpen }: Props) {
                 onClick={(e) => e.stopPropagation()}
               >
                 {[
+                  {
+                    label: 'Open in new window',
+                    disabled: !tab.filePath,
+                    action: async () => {
+                      if (!tab.filePath) { showToast('Save the tab first so it has a file path.', 'info'); return }
+                      try {
+                        await invoke('spawn_window_with_pdf', { path: tab.filePath })
+                      } catch (e) {
+                        showToast(`Could not open new window: ${e}`, 'error')
+                      }
+                    },
+                  },
                   { label: 'Close tab', action: () => { if (tab.isDirty && !window.confirm(`"${tab.fileName}" has unsaved changes. Close anyway?`)) return; closeTab(tab.id) } },
                   { label: 'Close others', action: () => closeOthers(tab.id), disabled: tabs.length <= 1 },
                   { label: 'Close to the right', action: () => closeToRight(tab.id), disabled: tabIdx >= tabs.length - 1 },

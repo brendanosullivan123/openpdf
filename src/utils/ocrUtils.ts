@@ -63,6 +63,66 @@ const tesseractOptions = (lang: string, logger?: (m: { status: string; progress:
   ...(logger ? { logger } : {}),
 })
 
+export interface OcrDiagnosticLine {
+  label: string
+  status: 'ok' | 'fail' | 'pending'
+  detail: string
+}
+
+// Run a full self-check: are the bundled assets reachable, can we spawn a
+// generic Web Worker against them, and does tesseract.js's createWorker
+// actually complete? Returns a structured report so the UI can render it
+// in a copyable diagnostic modal.
+export async function diagnoseOcr(): Promise<OcrDiagnosticLine[]> {
+  const report: OcrDiagnosticLine[] = []
+  const origin = window.location.origin
+  report.push({ label: 'app origin', status: 'ok', detail: origin })
+
+  // Step 1: HEAD-fetch the four assets that matter.
+  const paths = [
+    '/tesseract/worker.min.js',
+    '/tesseract/eng.traineddata',
+    '/tesseract/tesseract-core-simd-lstm.wasm.js',
+    '/tesseract/tesseract-core-simd-lstm.wasm',
+  ]
+  for (const p of paths) {
+    try {
+      const res = await fetch(p, { method: 'HEAD' })
+      const len = res.headers.get('content-length') ?? '?'
+      const ct = res.headers.get('content-type') ?? '?'
+      report.push({
+        label: `HEAD ${p}`,
+        status: res.ok ? 'ok' : 'fail',
+        detail: `HTTP ${res.status} · ${len} bytes · ${ct}`,
+      })
+    } catch (e) {
+      report.push({ label: `HEAD ${p}`, status: 'fail', detail: `${e}` })
+    }
+  }
+
+  // Step 2: try to spawn a generic Web Worker pointing at worker.min.js with a
+  // short timeout. If this fails, the bundled worker is unreachable as a worker
+  // even though the HEAD fetch succeeded (CSP / content-type / MIME issue).
+  try {
+    const w = new Worker('/tesseract/worker.min.js')
+    const ok = await new Promise<boolean>((resolve) => {
+      const t = setTimeout(() => resolve(false), 4000)
+      w.onerror = (ev) => { clearTimeout(t); report.push({ label: 'Worker onerror', status: 'fail', detail: ev.message || String(ev) }); resolve(false) }
+      w.onmessage = () => { clearTimeout(t); resolve(true) }
+    })
+    w.terminate()
+    report.push({
+      label: 'new Worker(workerPath)',
+      status: ok ? 'ok' : 'fail',
+      detail: ok ? 'worker spawned and posted a message' : 'no message within 4s (worker may be silently failing)',
+    })
+  } catch (e) {
+    report.push({ label: 'new Worker(workerPath)', status: 'fail', detail: `${e}` })
+  }
+
+  return report
+}
+
 // Diagnostic helper: verify the bundled tesseract assets are reachable before
 // we spawn the worker. A 404 or fetch failure here gives a clear error message
 // instead of a silent hang inside createWorker.

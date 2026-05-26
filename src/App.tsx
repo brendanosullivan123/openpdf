@@ -17,6 +17,7 @@ import { WelcomeScreen } from './components/WelcomeScreen'
 import { ShortcutsModal } from './components/ShortcutsModal'
 import { OcrProgressModal } from './components/OcrProgressModal'
 import { OcrSetupModal, type OcrPageMode } from './components/OcrSetupModal'
+import { OcrDiagnosticsModal } from './components/OcrDiagnosticsModal'
 import { DocumentPropertiesModal } from './components/DocumentPropertiesModal'
 import { saveAnnotations, flattenAndSave } from './utils/pdfWriter'
 import { mergePdfs, addTextWatermark, imagesToPdf, removeMetadata, extractPages, addHeaderFooter, resizePages, PAGE_SIZE_NAMES, sanitizePdf, addBatesNumbers, insertPagesFrom, type BatesPosition } from './utils/pdfPageOps'
@@ -112,6 +113,9 @@ export default function App() {
   const ocrCancelledRef = useRef(false)
   const [ocrSetup, setOcrSetup] = useState<{ scannedIndices: number[]; numPages: number } | null>(null)
   const ocrPendingRef = useRef<{ bytes: Uint8Array; scannedIndices: number[] } | null>(null)
+  // When OCR fails (or the user requests it), open a diagnostics modal with
+  // structured self-check results so we can debug without devtools.
+  const [ocrDiag, setOcrDiag] = useState<{ open: boolean; errorContext?: string }>({ open: false })
 
   // Password prompt state
   const [pwdPending, setPwdPending] = useState<{ filePath: string; fileName: string; data: Uint8Array; wrong: boolean } | null>(null)
@@ -587,6 +591,7 @@ ${pagesHtml}
     } catch (e) {
       setOcrProgress(null)
       showToast(`OCR failed: ${e}`, 'error')
+      setOcrDiag({ open: true, errorContext: `OCR failed during initial load: ${e}` })
     }
   }
 
@@ -760,11 +765,24 @@ ${pagesHtml}
     return () => clearInterval(timer)
   }, [])
 
-  // Open file passed via command-line (file association / CLI)
+  // Open file passed via command-line (file association / CLI) at first launch.
   useEffect(() => {
     invoke<string | null>('get_open_with_path').then((path) => {
       if (path) openFromPath(path)
     })
+  }, [])
+
+  // Single-instance: when a second copy of PDF BOS is launched from the OS
+  // (Explorer double-click, Start menu, etc), Tauri's single-instance plugin
+  // forwards its argv to us as an `open-file-request` event. Open it as a new
+  // tab in the existing window instead of spawning a fresh process.
+  useEffect(() => {
+    const appWindow = getCurrentWebviewWindow()
+    let unlisten: (() => void) | undefined
+    appWindow.listen<string>('open-file-request', (event) => {
+      if (event.payload) openFromPath(event.payload)
+    }).then((u) => { unlisten = u })
+    return () => { if (unlisten) unlisten() }
   }, [])
 
   // Native file drag-and-drop via Tauri events
@@ -856,6 +874,8 @@ ${pagesHtml}
       }
       if (mod && e.shiftKey && (e.key === 'S' || e.key === 's')) { e.preventDefault(); handleSave(true) }
       else if (mod && e.key === 's') { e.preventDefault(); handleSave(false) }
+      // F12 = Save As (Word/Excel convention). Devtools remain reachable via right-click → Inspect.
+      if (e.key === 'F12') { e.preventDefault(); handleSave(true) }
       if (mod && e.shiftKey && (e.key === 'Z' || e.key === 'z')) { e.preventDefault(); if (activeTabId) redo(activeTabId) }
       else if (mod && e.key === 'z') {
         e.preventDefault()
@@ -997,7 +1017,7 @@ ${pagesHtml}
       className={`flex flex-col h-full bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 ${themeClass} ${theme === 'sepia' ? 'sepia-mode' : ''}`}
     >
       {!presentationMode && <div data-no-print><TabBar onOpen={handleOpen} /></div>}
-      {!presentationMode && <div data-no-print><Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onMerge={handleMerge} onExportPng={handleExportPng} onExportAllPng={handleExportAllPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} onWatermark={handleWatermark} onHeaderFooter={handleHeaderFooter} onImagesToPdf={handleImagesToPdf} onRemoveMetadata={handleRemoveMetadata} onSplitPages={handleSplitPages} onResetForm={handleResetForm} onRemovePassword={handleRemovePassword} onFullscreen={handleFullscreen} onExportAnnotations={handleExportAnnotations} onImportAnnotations={handleImportAnnotations} onShowShortcuts={() => setShortcutsOpen(true)} onOcr={handleOcr} onProperties={() => setPropertiesOpen(true)} onCompress={handleCompressPdf} onExportFormData={handleExportFormData} onImportFormData={handleImportFormData} onResizePages={handleResizePages} onSanitize={() => setSanitizeOpen(true)} onBatesNumbers={() => setBatesOpen(true)} onExportRtf={handleExportRtf} onExportHtml={handleExportHtml} onExportDocx={handleExportDocx} onOfficeToPdf={handleOfficeToPdf} /></div>}
+      {!presentationMode && <div data-no-print><Toolbar onOpen={handleOpen} onSave={() => handleSave(false)} onSaveAs={() => handleSave(true)} onDiagnoseOcr={() => setOcrDiag({ open: true })} onMerge={handleMerge} onExportPng={handleExportPng} onExportAllPng={handleExportAllPng} onExportText={handleExportText} onPrint={handlePrint} onFlatten={handleFlattenSave} onWatermark={handleWatermark} onHeaderFooter={handleHeaderFooter} onImagesToPdf={handleImagesToPdf} onRemoveMetadata={handleRemoveMetadata} onSplitPages={handleSplitPages} onResetForm={handleResetForm} onRemovePassword={handleRemovePassword} onFullscreen={handleFullscreen} onExportAnnotations={handleExportAnnotations} onImportAnnotations={handleImportAnnotations} onShowShortcuts={() => setShortcutsOpen(true)} onOcr={handleOcr} onProperties={() => setPropertiesOpen(true)} onCompress={handleCompressPdf} onExportFormData={handleExportFormData} onImportFormData={handleImportFormData} onResizePages={handleResizePages} onSanitize={() => setSanitizeOpen(true)} onBatesNumbers={() => setBatesOpen(true)} onExportRtf={handleExportRtf} onExportHtml={handleExportHtml} onExportDocx={handleExportDocx} onOfficeToPdf={handleOfficeToPdf} /></div>}
       {!presentationMode && activeDoc() && <div data-no-print><AnnotationToolbar /></div>}
       <div className="flex flex-1 overflow-hidden">
         {!presentationMode && (
@@ -1068,6 +1088,12 @@ ${pagesHtml}
         <OcrProgressModal
           progress={ocrProgress}
           onCancel={() => { ocrCancelledRef.current = true; setOcrProgress(null) }}
+        />
+      )}
+      {ocrDiag.open && (
+        <OcrDiagnosticsModal
+          errorContext={ocrDiag.errorContext}
+          onClose={() => setOcrDiag({ open: false })}
         />
       )}
       {pwdPending && (
