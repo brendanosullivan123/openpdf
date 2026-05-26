@@ -56,10 +56,22 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   openFile: async (filePath, fileName, data, password) => {
     const id = uuid()
     const pdfDoc = await pdfjsLib.getDocument({ data: data.slice(), ...(password ? { password } : {}) }).promise
+    // If the file was encrypted, replace rawBytes with the decrypted version
+    // produced by pdfjs's saveDocument(). All downstream tools (pdf-lib, OCR,
+    // page ops, save, reloadFromBytes) then operate on an unencrypted PDF —
+    // critically, reloadFromBytes works without a password on later round-trips.
+    let storedBytes = data
+    if (password) {
+      try {
+        storedBytes = await pdfDoc.saveDocument()
+      } catch {
+        // Fall back to the encrypted input; later ops may fail but viewing still works.
+      }
+    }
     set((s) => ({
       tabs: [...s.tabs, { id, filePath, fileName, isDirty: false }],
       activeTabId: id,
-      docs: { ...s.docs, [id]: { pdfDoc, rawBytes: data, zoom: -1, currentPage: 1 } }  // -1 = fit width
+      docs: { ...s.docs, [id]: { pdfDoc, rawBytes: storedBytes, zoom: -1, currentPage: 1 } }  // -1 = fit width
     }))
     return id
   },
