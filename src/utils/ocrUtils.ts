@@ -69,16 +69,38 @@ export interface OcrDiagnosticLine {
   detail: string
 }
 
-// Run a full self-check: are the bundled assets reachable, can we spawn a
-// generic Web Worker against them, and does tesseract.js's createWorker
-// actually complete? Returns a structured report so the UI can render it
-// in a copyable diagnostic modal.
+// First 32 bytes of a Uint8Array as hex + printable ASCII.
+function bytesPreview(bytes: Uint8Array): string {
+  const slice = bytes.slice(0, 32)
+  const hex = Array.from(slice).map((b) => b.toString(16).padStart(2, '0')).join(' ')
+  const ascii = Array.from(slice).map((b) => (b >= 32 && b < 127) ? String.fromCharCode(b) : '·').join('')
+  return `[${ascii}] ${hex}`
+}
+
+// Recognise common file magic bytes to verify each asset is actually the file
+// we expect rather than (e.g.) an HTML 404 fallback served with status 200.
+function fileKindFromHead(bytes: Uint8Array): string {
+  if (bytes.length < 4) return 'too short'
+  if (bytes[0] === 0x00 && bytes[1] === 0x61 && bytes[2] === 0x73 && bytes[3] === 0x6d) return 'WASM (correct)'
+  // tessdata file format: starts with 0x00 0x09 magic for endianness marker, then version
+  if (bytes[0] === 0x00 && (bytes[1] === 0x09 || bytes[1] === 0x05)) return 'tessdata (correct)'
+  const head = new TextDecoder().decode(bytes.slice(0, Math.min(bytes.length, 32))).trim().toLowerCase()
+  if (head.startsWith('<!doctype') || head.startsWith('<html')) return 'HTML — Tauri is serving the SPA fallback, file not bundled correctly'
+  if (head.startsWith('!function') || head.startsWith('(function') || head.startsWith('"use strict"') || head.startsWith('var ') || head.startsWith('(()=>')
+    || head.startsWith('//') || head.startsWith('!(') || head.startsWith('/*')) return 'JavaScript (correct)'
+  return 'unknown'
+}
+
+// Run a full self-check: are the bundled assets reachable AND actually the
+// expected files, and does tesseract.js's createWorker actually complete?
+// Returns a structured report so the UI can render it in a copyable modal.
 export async function diagnoseOcr(): Promise<OcrDiagnosticLine[]> {
   const report: OcrDiagnosticLine[] = []
   const origin = window.location.origin
   report.push({ label: 'app origin', status: 'ok', detail: origin })
 
-  // Step 1: HEAD-fetch the four assets that matter.
+  // Step 1: GET each asset, sniff first 32 bytes to verify it's the right file.
+  // A 200 response with HTML body would mean Tauri served the SPA fallback.
   const paths = [
     '/tesseract/worker.min.js',
     '/tesseract/eng.traineddata',
@@ -87,37 +109,59 @@ export async function diagnoseOcr(): Promise<OcrDiagnosticLine[]> {
   ]
   for (const p of paths) {
     try {
-      const res = await fetch(p, { method: 'HEAD' })
-      const len = res.headers.get('content-length') ?? '?'
-      const ct = res.headers.get('content-type') ?? '?'
+      const res = await fetch(p)
+      const buf = new Uint8Array(await res.arrayBuffer())
+      const kind = fileKindFromHead(buf)
+      const expected = (p.endsWith('.wasm') && kind.startsWith('WASM'))
+        || (p.endsWith('.traineddata') && kind.startsWith('tessdata'))
+        || ((p.endsWith('.js') || p.endsWith('.min.js')) && kind.startsWith('JavaScript'))
       report.push({
-        label: `HEAD ${p}`,
-        status: res.ok ? 'ok' : 'fail',
-        detail: `HTTP ${res.status} · ${len} bytes · ${ct}`,
+        label: `GET ${p}`,
+        status: res.ok && expected ? 'ok' : 'fail',
+        detail: `HTTP ${res.status} · ${buf.byteLength} bytes · ${res.headers.get('content-type') ?? '?'} · ${kind}`,
       })
     } catch (e) {
-      report.push({ label: `HEAD ${p}`, status: 'fail', detail: `${e}` })
+      report.push({ label: `GET ${p}`, status: 'fail', detail: `${e}` })
     }
   }
 
-  // Step 2: try to spawn a generic Web Worker pointing at worker.min.js with a
-  // short timeout. If this fails, the bundled worker is unreachable as a worker
-  // even though the HEAD fetch succeeded (CSP / content-type / MIME issue).
+  // Step 2: Actually call createWorker with the same options the real OCR uses.
+  // Capture every logger event and the final outcome with a 25 s timeout.
+  // This is the ground truth — if this fails, OCR will fail.
+  const tessEvents: string[] = []
+  const phaseLogger = (m: { status: string; progress?: number }) => {
+    const pct = Math.round((m.progress ?? 0) * 100)
+    tessEvents.push(`${m.status} ${pct}%`)
+  }
   try {
-    const w = new Worker('/tesseract/worker.min.js')
-    const ok = await new Promise<boolean>((resolve) => {
-      const t = setTimeout(() => resolve(false), 4000)
-      w.onerror = (ev) => { clearTimeout(t); report.push({ label: 'Worker onerror', status: 'fail', detail: ev.message || String(ev) }); resolve(false) }
-      w.onmessage = () => { clearTimeout(t); resolve(true) }
-    })
-    w.terminate()
+    const { createWorker, OEM } = await import('tesseract.js')
+    const startedAt = performance.now()
+    const worker = await Promise.race([
+      createWorker('eng', OEM.LSTM_ONLY, tesseractOptions('eng', phaseLogger)),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`timeout after 25s · logger events: ${tessEvents.join(' | ') || '(none)'}`)), 25000))
+    ])
+    const elapsed = Math.round(performance.now() - startedAt)
+    await worker.terminate()
     report.push({
-      label: 'new Worker(workerPath)',
-      status: ok ? 'ok' : 'fail',
-      detail: ok ? 'worker spawned and posted a message' : 'no message within 4s (worker may be silently failing)',
+      label: 'createWorker eng',
+      status: 'ok',
+      detail: `OK in ${elapsed} ms · phases: ${tessEvents.join(' | ') || '(none logged)'}`,
     })
   } catch (e) {
-    report.push({ label: 'new Worker(workerPath)', status: 'fail', detail: `${e}` })
+    report.push({
+      label: 'createWorker eng',
+      status: 'fail',
+      detail: `${e}`,
+    })
+  }
+
+  // Sample preview line so we can also see asset body bytes directly if needed.
+  try {
+    const wres = await fetch('/tesseract/worker.min.js')
+    const wbuf = new Uint8Array(await wres.arrayBuffer())
+    report.push({ label: 'worker.min.js first bytes', status: 'ok', detail: bytesPreview(wbuf) })
+  } catch (e) {
+    report.push({ label: 'worker.min.js first bytes', status: 'fail', detail: `${e}` })
   }
 
   return report

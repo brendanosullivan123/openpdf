@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
+import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { useDocumentStore } from '../../stores/documentStore'
 import { showToast } from '../../stores/toastStore'
 
@@ -38,6 +39,7 @@ export function TabBar({ onOpen }: Props) {
         return (
           <div
             key={tab.id}
+            draggable={!!tab.filePath}
             onClick={() => { setActiveTab(tab.id); setTabMenu(null) }}
             onMouseDown={(e) => {
               if (e.button === 1) {
@@ -47,12 +49,40 @@ export function TabBar({ onOpen }: Props) {
               }
             }}
             onContextMenu={(e) => { e.preventDefault(); setTabMenu({ tabId: tab.id, x: e.clientX, y: e.clientY }) }}
+            onDragStart={(e) => {
+              // HTML5 drag-and-drop only fires inside this window. We use Tauri
+              // IPC at dragend to detect cross-window drops. dataTransfer needs
+              // *something* set or dragend won't reliably fire on Windows.
+              if (e.dataTransfer) {
+                e.dataTransfer.effectAllowed = 'move'
+                e.dataTransfer.setData('text/plain', tab.id)
+              }
+            }}
+            onDragEnd={async () => {
+              if (!tab.filePath) return
+              try {
+                const sourceLabel = getCurrentWebviewWindow().label
+                const targetLabel = await invoke<string | null>('find_window_at_cursor')
+                if (targetLabel === sourceLabel) return  // dropped on self — no-op
+                if (tab.isDirty && !window.confirm(`"${tab.fileName}" has unsaved changes that will be lost when moved. Continue?`)) return
+                if (targetLabel) {
+                  // Dropped on another PDF BOS window → hand off the path.
+                  await invoke('request_tab_drop', { targetLabel, path: tab.filePath })
+                } else {
+                  // Dropped outside any PDF BOS window → tear off into a new one.
+                  await invoke('spawn_window_with_pdf', { path: tab.filePath })
+                }
+                closeTab(tab.id)
+              } catch (e) {
+                showToast(`Tab move failed: ${e}`, 'error')
+              }
+            }}
             className={`flex items-center gap-1 px-3 py-1.5 text-sm cursor-pointer border-r border-gray-300 dark:border-gray-700 whitespace-nowrap max-w-[200px] shrink-0 relative ${
               tab.id === activeTabId
                 ? 'bg-white dark:bg-gray-900 font-medium border-t-2 border-t-blue-500'
                 : 'hover:bg-gray-200 dark:hover:bg-gray-700 border-t-2 border-t-transparent'
             }`}
-            title={tab.fileName}
+            title={tab.filePath ? `${tab.fileName} — drag to a different PDF BOS window to move` : tab.fileName}
           >
             {tab.isDirty && <span className="text-amber-500 mr-0.5 leading-none">●</span>}
             <span className="truncate">{tab.fileName}</span>
@@ -77,14 +107,17 @@ export function TabBar({ onOpen }: Props) {
               >
                 {[
                   {
-                    label: 'Open in new window',
+                    label: 'Move to new window',
                     disabled: !tab.filePath,
                     action: async () => {
                       if (!tab.filePath) { showToast('Save the tab first so it has a file path.', 'info'); return }
+                      if (tab.isDirty && !window.confirm(`"${tab.fileName}" has unsaved changes that will be lost when moved. Continue?`)) return
                       try {
                         await invoke('spawn_window_with_pdf', { path: tab.filePath })
+                        // Remove from source — the new window owns this tab now.
+                        closeTab(tab.id)
                       } catch (e) {
-                        showToast(`Could not open new window: ${e}`, 'error')
+                        showToast(`Could not move to new window: ${e}`, 'error')
                       }
                     },
                   },

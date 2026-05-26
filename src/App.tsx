@@ -991,7 +991,21 @@ ${pagesHtml}
       }
     }
     window.addEventListener('keydown', handleKey)
-    return () => window.removeEventListener('keydown', handleKey)
+    // F12 needs capture-phase so WebView2's default devtools handler doesn't
+    // swallow it before our JS sees it. preventDefault + stopPropagation block
+    // any downstream interpretation.
+    const handleF12 = (e: KeyboardEvent) => {
+      if (e.key === 'F12' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+        e.preventDefault()
+        e.stopPropagation()
+        if (activeTabId) handleSave(true)
+      }
+    }
+    window.addEventListener('keydown', handleF12, { capture: true })
+    return () => {
+      window.removeEventListener('keydown', handleKey)
+      window.removeEventListener('keydown', handleF12, { capture: true })
+    }
   }, [activeTabId, selectedAnnotId])
 
   const startSidebarResize = (e: React.MouseEvent) => {

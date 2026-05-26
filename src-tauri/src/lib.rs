@@ -207,6 +207,51 @@ async fn get_open_with_path(window: tauri::Window) -> Option<String> {
     map.remove(window.label())
 }
 
+// Return the label of the PDF BOS window currently under the cursor, or None
+// if the cursor is outside every window. Used by the tab drag-end handler to
+// decide whether to spawn a new window (tear-off) or hand the tab to an
+// existing window (drag-between-windows).
+#[tauri::command]
+async fn find_window_at_cursor(app: AppHandle) -> Option<String> {
+    let any = app.webview_windows().values().next().cloned()?;
+    let cursor = any.cursor_position().ok()?;
+    let cx = cursor.x;
+    let cy = cursor.y;
+    for (label, win) in app.webview_windows() {
+        let pos = match win.outer_position() {
+            Ok(p) => p,
+            Err(_) => continue,
+        };
+        let size = match win.outer_size() {
+            Ok(s) => s,
+            Err(_) => continue,
+        };
+        let x1 = pos.x as f64;
+        let y1 = pos.y as f64;
+        let x2 = x1 + size.width as f64;
+        let y2 = y1 + size.height as f64;
+        if cx >= x1 && cx <= x2 && cy >= y1 && cy <= y2 {
+            return Some(label.clone());
+        }
+    }
+    None
+}
+
+// Forward a PDF path to another PDF BOS window so it opens it as a new tab.
+// Used when a tab is dragged from window A and dropped onto window B.
+#[tauri::command]
+async fn request_tab_drop(app: AppHandle, target_label: String, path: String) -> Result<(), String> {
+    use tauri::Emitter;
+    let target = app
+        .get_webview_window(&target_label)
+        .ok_or_else(|| format!("target window '{}' not found", target_label))?;
+    let _ = target.set_focus();
+    target
+        .emit("open-file-request", path)
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 // Spawn a brand-new Tauri webview window pointing at the same React app, with
 // `path` queued as that window's initial open-with file. Used by the tab
 // right-click "Open in new window" feature.
@@ -274,6 +319,8 @@ pub fn run() {
             print_window,
             get_open_with_path,
             spawn_window_with_pdf,
+            find_window_at_cursor,
+            request_tab_drop,
             open_url,
             convert_office_to_pdf,
         ])
