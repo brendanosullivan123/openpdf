@@ -237,6 +237,58 @@ async fn find_window_at_cursor(app: AppHandle) -> Option<String> {
     None
 }
 
+// Diagnostic version: returns a multi-line string showing cursor position +
+// every window's bounds + whether each one matched. Used by the drag handler
+// to surface a toast when the cross-window drop misses, so we can see why.
+#[tauri::command]
+async fn diagnose_drag_target(app: AppHandle) -> String {
+    let mut out = String::new();
+    let any = match app.webview_windows().values().next().cloned() {
+        Some(w) => w,
+        None => return "no webview windows".into(),
+    };
+    let cursor = match any.cursor_position() {
+        Ok(c) => c,
+        Err(e) => return format!("cursor_position error: {}", e),
+    };
+    let scale = any.scale_factor().unwrap_or(1.0);
+    out.push_str(&format!(
+        "cursor=({:.0},{:.0}) scale={:.2} ;; windows: ",
+        cursor.x, cursor.y, scale
+    ));
+    for (label, win) in app.webview_windows() {
+        let pos = match win.outer_position() {
+            Ok(p) => p,
+            Err(e) => {
+                out.push_str(&format!("[{} pos err {}] ", label, e));
+                continue;
+            }
+        };
+        let size = match win.outer_size() {
+            Ok(s) => s,
+            Err(e) => {
+                out.push_str(&format!("[{} size err {}] ", label, e));
+                continue;
+            }
+        };
+        let x1 = pos.x as f64;
+        let y1 = pos.y as f64;
+        let x2 = x1 + size.width as f64;
+        let y2 = y1 + size.height as f64;
+        let hit = cursor.x >= x1 && cursor.x <= x2 && cursor.y >= y1 && cursor.y <= y2;
+        out.push_str(&format!(
+            "[{} ({},{})-({},{}) {}] ",
+            label,
+            x1 as i32,
+            y1 as i32,
+            x2 as i32,
+            y2 as i32,
+            if hit { "HIT" } else { "miss" }
+        ));
+    }
+    out
+}
+
 // Forward a PDF path to another PDF BOS window so it opens it as a new tab.
 // Used when a tab is dragged from window A and dropped onto window B.
 #[tauri::command]
@@ -320,6 +372,7 @@ pub fn run() {
             get_open_with_path,
             spawn_window_with_pdf,
             find_window_at_cursor,
+            diagnose_drag_target,
             request_tab_drop,
             open_url,
             convert_office_to_pdf,

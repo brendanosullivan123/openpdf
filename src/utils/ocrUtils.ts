@@ -164,7 +164,113 @@ export async function diagnoseOcr(): Promise<OcrDiagnosticLine[]> {
     report.push({ label: 'worker.min.js first bytes', status: 'fail', detail: `${e}` })
   }
 
+  // Step 3: DEEP — replicate tesseract's load → loadLanguage → initialize
+  // chain manually so we can capture the reject reason that createWorker's
+  // empty .catch() swallows. If api.Init() fails inside the worker, this is
+  // where we'll see the actual error string.
+  await diagnoseOcrDeep(report)
+
   return report
+}
+
+// Manually spawn the tesseract worker and run the same protocol that
+// createWorker uses, capturing every message reply (resolve / reject / progress)
+// for each phase. Adds detail lines to the report.
+async function diagnoseOcrDeep(report: OcrDiagnosticLine[]): Promise<void> {
+  let w: Worker
+  try {
+    w = new Worker('/tesseract/worker.min.js')
+  } catch (e) {
+    report.push({ label: 'deep: spawn worker', status: 'fail', detail: `${e}` })
+    return
+  }
+
+  // Collect every message the worker posts so we can inspect what came back.
+  const log: string[] = []
+  w.addEventListener('message', (ev) => {
+    const m = ev.data as { status?: string; action?: string; jobId?: string; data?: unknown }
+    let dataStr: string
+    if (typeof m.data === 'string') dataStr = m.data
+    else if (m.data && typeof m.data === 'object') dataStr = JSON.stringify(m.data).slice(0, 200)
+    else dataStr = String(m.data)
+    log.push(`${m.action}:${m.status} ${dataStr}`)
+  })
+  w.addEventListener('error', (ev) => { log.push(`Worker error: ${ev.message || String(ev)}`) })
+
+  const sendJob = (action: string, payload: unknown, timeoutMs = 20000): Promise<{ status: string; data: unknown }> => {
+    const jobId = `diag-${action}-${Date.now()}`
+    return new Promise((resolve) => {
+      const handler = (ev: MessageEvent) => {
+        const m = ev.data as { status?: string; action?: string; jobId?: string; data?: unknown }
+        if (m.action !== action || m.jobId !== jobId) return
+        if (m.status === 'resolve' || m.status === 'reject') {
+          w.removeEventListener('message', handler)
+          resolve({ status: m.status, data: m.data })
+        }
+      }
+      w.addEventListener('message', handler)
+      setTimeout(() => {
+        w.removeEventListener('message', handler)
+        resolve({ status: 'timeout', data: `no resolve/reject within ${timeoutMs}ms` })
+      }, timeoutMs)
+      w.postMessage({ workerId: 'diag-worker', jobId, action, payload })
+    })
+  }
+
+  try {
+    // Phase 1: load (the wasm core)
+    const load = await sendJob('load', {
+      options: {
+        lstmOnly: true,
+        corePath: '/tesseract/',
+        logging: false,
+      },
+    })
+    report.push({
+      label: 'deep: load',
+      status: load.status === 'resolve' ? 'ok' : 'fail',
+      detail: `${load.status} · ${String(load.data).slice(0, 200)}`,
+    })
+    if (load.status !== 'resolve') { w.terminate(); return }
+
+    // Phase 2: loadLanguage
+    const loadLang = await sendJob('loadLanguage', {
+      langs: 'eng',
+      options: {
+        langPath: '/tesseract/',
+        cacheMethod: 'none',
+        gzip: false,
+        lstmOnly: true,
+      },
+    })
+    report.push({
+      label: 'deep: loadLanguage eng',
+      status: loadLang.status === 'resolve' ? 'ok' : 'fail',
+      detail: `${loadLang.status} · ${String(loadLang.data).slice(0, 200)}`,
+    })
+    if (loadLang.status !== 'resolve') { w.terminate(); return }
+
+    // Phase 3: initialize — this is where api.Init() runs. THE LIKELY CULPRIT.
+    const init = await sendJob('initialize', {
+      langs: 'eng',
+      oem: 1, // LSTM_ONLY
+      config: {},
+    })
+    report.push({
+      label: 'deep: initialize eng (THIS IS WHERE OCR HANGS)',
+      status: init.status === 'resolve' ? 'ok' : 'fail',
+      detail: `${init.status} · ${String(init.data).slice(0, 200)}`,
+    })
+
+    // Always include the full message log so we can see retry/cache-delete activity.
+    report.push({
+      label: 'deep: full worker message log',
+      status: 'ok',
+      detail: log.slice(-12).join(' || '),
+    })
+  } finally {
+    w.terminate()
+  }
 }
 
 // Diagnostic helper: verify the bundled tesseract assets are reachable before

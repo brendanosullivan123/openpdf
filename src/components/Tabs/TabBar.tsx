@@ -69,7 +69,14 @@ export function TabBar({ onOpen }: Props) {
                   // Dropped on another PDF BOS window → hand off the path.
                   await invoke('request_tab_drop', { targetLabel, path: tab.filePath })
                 } else {
-                  // Dropped outside any PDF BOS window → tear off into a new one.
+                  // Dropped outside any PDF BOS window → tear off into a new one,
+                  // but first surface why drop-on-other-window failed (if any other
+                  // PDF BOS windows are open) so we can diagnose coordinate issues.
+                  const otherWindowsOpen = await invoke<string>('diagnose_drag_target')
+                  if (otherWindowsOpen.includes('[w') || otherWindowsOpen.split('[').length > 2) {
+                    // multiple windows but none matched — show the math
+                    showToast(`Drop missed all windows. ${otherWindowsOpen}`, 'info')
+                  }
                   await invoke('spawn_window_with_pdf', { path: tab.filePath })
                 }
                 closeTab(tab.id)
