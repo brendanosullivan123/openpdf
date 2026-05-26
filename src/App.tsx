@@ -410,7 +410,7 @@ ${pagesHtml}
     const before = activeBytes()?.byteLength ?? 0
     await applyOpInPlace('Compress', async (bytes) => {
       const { PDFDocument } = await import('pdf-lib')
-      const doc = await PDFDocument.load(bytes)
+      const doc = await PDFDocument.load(bytes, { ignoreEncryption: true })
       const compressed = await doc.save({ useObjectStreams: true })
       const newKB = (compressed.byteLength / 1024).toFixed(0)
       const origKB = (before / 1024).toFixed(0)
@@ -666,7 +666,7 @@ ${pagesHtml}
     if (!bytes || !tabData) return
     // rawBytes are already decrypted in memory; save them unencrypted
     const { PDFDocument } = await import('pdf-lib')
-    const doc = await PDFDocument.load(bytes)
+    const doc = await PDFDocument.load(bytes, { ignoreEncryption: true })
     const saved = await doc.save()
     const savePath = await save({
       defaultPath: tabData.fileName.replace(/\.pdf$/i, '_unlocked.pdf'),

@@ -7,7 +7,7 @@ import type { Annotation, AnnotRect } from '@shared/types'
 // that honour clip paths. The original byte stream is not physically removed,
 // but the clip path prevents the text from being surfaced.
 async function applyRedactions(bytes: Uint8Array, annotations: Annotation[]): Promise<Uint8Array> {
-  const pdfDoc = await PDFDocument.load(bytes)
+  const pdfDoc = await PDFDocument.load(bytes, { ignoreEncryption: true })
   const pages = pdfDoc.getPages()
 
   // Group redact rects by page
@@ -113,7 +113,7 @@ export async function saveAnnotations(
   annotations: Annotation[],
   formValues: Record<string, string | boolean> = {}
 ): Promise<Uint8Array> {
-  const pdfDoc = await PDFDocument.load(originalData)
+  const pdfDoc = await PDFDocument.load(originalData, { ignoreEncryption: true })
 
   // Apply form field values
   if (Object.keys(formValues).length > 0) {
@@ -354,7 +354,7 @@ export async function flattenAndSave(
   // Apply structural redactions first (modifies content streams, not just draws on top)
   const hasRedactions = annotations.some(a => a.type === 'redact')
   const baseData = hasRedactions ? await applyRedactions(originalData, annotations) : originalData
-  const pdfDoc = await PDFDocument.load(baseData)
+  const pdfDoc = await PDFDocument.load(baseData, { ignoreEncryption: true })
 
   // Apply and flatten AcroForm fields
   if (Object.keys(formValues).length > 0) {

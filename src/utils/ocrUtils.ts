@@ -465,7 +465,7 @@ export async function runOcr(
   recognising = true
 
   try {
-    const libDoc = await PDFDocument.load(bytes)
+    const libDoc = await PDFDocument.load(bytes, { ignoreEncryption: true })
     const helvetica = await libDoc.embedFont(StandardFonts.Helvetica)
     const libPages = libDoc.getPages()
 

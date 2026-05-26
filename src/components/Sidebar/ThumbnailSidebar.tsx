@@ -156,7 +156,7 @@ export function ThumbnailSidebar({ onOcrPage }: Props) {
     setBusy(true)
     try {
       const { PDFDocument } = await import('pdf-lib')
-      const doc = await PDFDocument.load(bytes)
+      const doc = await PDFDocument.load(bytes, { ignoreEncryption: true })
       const [copied] = await doc.copyPages(doc, [pageNum - 1])
       doc.insertPage(pageNum, copied)
       const newBytes = await doc.save()

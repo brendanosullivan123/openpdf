@@ -61,7 +61,7 @@ export function DocumentPropertiesModal({ onClose }: Props) {
     if (!bytes || !activeTabId) return
     setSaving(true)
     try {
-      const libDoc = await PDFDocument.load(bytes)
+      const libDoc = await PDFDocument.load(bytes, { ignoreEncryption: true })
       if (edited.title) libDoc.setTitle(edited.title)
       if (edited.author) libDoc.setAuthor(edited.author)
       if (edited.subject) libDoc.setSubject(edited.subject)

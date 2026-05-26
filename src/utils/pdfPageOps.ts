@@ -13,7 +13,7 @@ export const PAGE_SIZE_NAMES = Object.keys(PAGE_SIZES)
 
 export async function resizePages(bytes: Uint8Array, sizeName: string, keepAspect: boolean): Promise<Uint8Array> {
   const [targetW, targetH] = PAGE_SIZES[sizeName] ?? PAGE_SIZES['Letter']
-  const doc = await PDFDocument.load(bytes)
+  const doc = await PDFDocument.load(bytes, { ignoreEncryption: true })
   for (const page of doc.getPages()) {
     const { width, height } = page.getSize()
     const isLandscape = width > height
@@ -40,7 +40,7 @@ export async function cropPage(
   pageIndex: number,
   left: number, bottom: number, right: number, top: number
 ): Promise<Uint8Array> {
-  const doc = await PDFDocument.load(bytes)
+  const doc = await PDFDocument.load(bytes, { ignoreEncryption: true })
   const page = doc.getPage(pageIndex)
   const { width, height } = page.getSize()
   const x = left
@@ -53,13 +53,13 @@ export async function cropPage(
 }
 
 export async function deletePage(bytes: Uint8Array, pageIndex: number): Promise<Uint8Array> {
-  const doc = await PDFDocument.load(bytes)
+  const doc = await PDFDocument.load(bytes, { ignoreEncryption: true })
   doc.removePage(pageIndex)
   return doc.save()
 }
 
 export async function rotatePage(bytes: Uint8Array, pageIndex: number, delta: number): Promise<Uint8Array> {
-  const doc = await PDFDocument.load(bytes)
+  const doc = await PDFDocument.load(bytes, { ignoreEncryption: true })
   const page = doc.getPage(pageIndex)
   const current = page.getRotation().angle
   page.setRotation(degrees((current + delta + 360) % 360))
@@ -67,7 +67,7 @@ export async function rotatePage(bytes: Uint8Array, pageIndex: number, delta: nu
 }
 
 export async function reorderPages(bytes: Uint8Array, newOrder: number[]): Promise<Uint8Array> {
-  const srcDoc = await PDFDocument.load(bytes)
+  const srcDoc = await PDFDocument.load(bytes, { ignoreEncryption: true })
   const destDoc = await PDFDocument.create()
   const pages = await destDoc.copyPages(srcDoc, newOrder)
   pages.forEach((p: ReturnType<typeof srcDoc.getPage>) => destDoc.addPage(p))
@@ -75,14 +75,14 @@ export async function reorderPages(bytes: Uint8Array, newOrder: number[]): Promi
 }
 
 export async function insertBlankPage(bytes: Uint8Array, afterPageIndex: number, widthPt: number, heightPt: number): Promise<Uint8Array> {
-  const doc = await PDFDocument.load(bytes)
+  const doc = await PDFDocument.load(bytes, { ignoreEncryption: true })
   doc.insertPage(afterPageIndex + 1, [widthPt, heightPt])
   return doc.save()
 }
 
 // Split a PDF into a new PDF containing only the specified page indices (0-based)
 export async function extractPages(bytes: Uint8Array, pageIndices: number[]): Promise<Uint8Array> {
-  const srcDoc = await PDFDocument.load(bytes)
+  const srcDoc = await PDFDocument.load(bytes, { ignoreEncryption: true })
   const destDoc = await PDFDocument.create()
   const pages = await destDoc.copyPages(srcDoc, pageIndices)
   pages.forEach((p: ReturnType<typeof srcDoc.getPage>) => destDoc.addPage(p))
@@ -95,7 +95,7 @@ export async function addTextWatermark(
   text: string,
   options: { opacity?: number; fontSize?: number; color?: string } = {}
 ): Promise<Uint8Array> {
-  const doc = await PDFDocument.load(bytes)
+  const doc = await PDFDocument.load(bytes, { ignoreEncryption: true })
   const font = await doc.embedFont(StandardFonts.HelveticaBold)
   const opacity = options.opacity ?? 0.25
   const fontSize = options.fontSize ?? 60
@@ -143,7 +143,7 @@ export async function imagesToPdf(imageList: { data: Uint8Array; mimeType: strin
 
 // Remove document metadata (author, creator, producer, subject, keywords)
 export async function removeMetadata(bytes: Uint8Array): Promise<Uint8Array> {
-  const doc = await PDFDocument.load(bytes)
+  const doc = await PDFDocument.load(bytes, { ignoreEncryption: true })
   doc.setAuthor('')
   doc.setCreator('')
   doc.setProducer('')
@@ -172,7 +172,7 @@ export async function addFileAttachment(
   fileBytes: Uint8Array,
   mimeType = 'application/octet-stream'
 ): Promise<Uint8Array> {
-  const doc = await PDFDocument.load(bytes)
+  const doc = await PDFDocument.load(bytes, { ignoreEncryption: true })
   const ctx = doc.context
 
   // Embedded file stream
@@ -227,7 +227,7 @@ export async function addFileAttachment(
 }
 
 export async function sanitizePdf(bytes: Uint8Array, opts: SanitizeOptions): Promise<Uint8Array> {
-  const doc = await PDFDocument.load(bytes)
+  const doc = await PDFDocument.load(bytes, { ignoreEncryption: true })
   const catalog = doc.catalog
 
   if (opts.removeMetadata) {
@@ -284,8 +284,8 @@ export async function sanitizePdf(bytes: Uint8Array, opts: SanitizeOptions): Pro
 // Insert all pages from sourceBytes after afterPageIndex (0-based) in targetBytes
 export async function insertPagesFrom(targetBytes: Uint8Array, sourceBytes: Uint8Array, afterPageIndex: number): Promise<Uint8Array> {
   const destDoc = await PDFDocument.create()
-  const targetDoc = await PDFDocument.load(targetBytes)
-  const sourceDoc = await PDFDocument.load(sourceBytes)
+  const targetDoc = await PDFDocument.load(targetBytes, { ignoreEncryption: true })
+  const sourceDoc = await PDFDocument.load(sourceBytes, { ignoreEncryption: true })
   const tCount = targetDoc.getPageCount()
   const sCount = sourceDoc.getPageCount()
   const tAll = Array.from({ length: tCount }, (_, i) => i)
@@ -306,7 +306,7 @@ export async function addHeaderFooter(
   text: string,
   options: { position?: string; fontSize?: number; margin?: number; color?: string } = {}
 ): Promise<Uint8Array> {
-  const doc = await PDFDocument.load(bytes)
+  const doc = await PDFDocument.load(bytes, { ignoreEncryption: true })
   const font = await doc.embedFont(StandardFonts.Helvetica)
   const fontSize = options.fontSize ?? 10
   const margin = options.margin ?? 20
@@ -342,7 +342,7 @@ export async function addBatesNumbers(
   position: BatesPosition,
   fontSize: number
 ): Promise<Uint8Array> {
-  const doc = await PDFDocument.load(bytes)
+  const doc = await PDFDocument.load(bytes, { ignoreEncryption: true })
   const font = await doc.embedFont(StandardFonts.Helvetica)
   const margin = 24
   const isTop = position.startsWith('top')
@@ -366,7 +366,7 @@ export async function addBatesNumbers(
 export async function mergePdfs(bytesList: Uint8Array[]): Promise<Uint8Array> {
   const destDoc = await PDFDocument.create()
   for (const bytes of bytesList) {
-    const srcDoc = await PDFDocument.load(bytes)
+    const srcDoc = await PDFDocument.load(bytes, { ignoreEncryption: true })
     const pageIndices = Array.from({ length: srcDoc.getPageCount() }, (_, i) => i)
     const pages = await destDoc.copyPages(srcDoc, pageIndices)
     pages.forEach((p: ReturnType<typeof srcDoc.getPage>) => destDoc.addPage(p))
@@ -376,7 +376,7 @@ export async function mergePdfs(bytesList: Uint8Array[]): Promise<Uint8Array> {
 
 // Add a bookmark (outline entry) pointing to the given 0-indexed page.
 export async function addBookmark(bytes: Uint8Array, pageIndex: number, title: string): Promise<Uint8Array> {
-  const doc = await PDFDocument.load(bytes)
+  const doc = await PDFDocument.load(bytes, { ignoreEncryption: true })
   const pages = doc.getPages()
   const page = pages[pageIndex]
   if (!page) throw new Error(`Page ${pageIndex + 1} not found`)
