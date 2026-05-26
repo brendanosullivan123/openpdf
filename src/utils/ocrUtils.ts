@@ -289,14 +289,118 @@ async function probeTesseractAssets(): Promise<void> {
   }
 }
 
+// ─── Manual tesseract worker driver ──────────────────────────────────────────
+// Bypasses tesseract.js's main-thread createWorker, which has an empty
+// `.catch(() => {})` on its load → loadLanguage → initialize chain that silently
+// swallows any error inside the worker — confirmed reproducible on the user's
+// ARM64 Windows / WebView2 build (createWorker hangs forever despite the worker
+// itself resolving every job correctly, as verified by diagnoseOcrDeep). We
+// drive the worker's message protocol ourselves and surface real errors.
+
+interface TessWord {
+  text: string
+  confidence: number
+  bbox: { x0: number; y0: number; x1: number; y1: number }
+}
+interface TessLine { words: TessWord[] }
+interface TessParagraph { lines: TessLine[] }
+interface TessBlock { paragraphs: TessParagraph[] }
+interface TessRecognizeResult { blocks?: TessBlock[]; text?: string }
+
+interface TessWorker {
+  recognize(canvas: HTMLCanvasElement, onProgress?: (status: string, pct: number) => void): Promise<TessRecognizeResult>
+  terminate(): void
+}
+
+async function canvasToPngBytes(canvas: HTMLCanvasElement): Promise<Uint8Array> {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(async (blob) => {
+      if (!blob) { reject(new Error('canvas.toBlob returned null')); return }
+      resolve(new Uint8Array(await blob.arrayBuffer()))
+    }, 'image/png')
+  })
+}
+
+async function spawnTessWorker(
+  lang: string,
+  onPhase?: (status: string, pct: number) => void
+): Promise<TessWorker> {
+  const w = new Worker('/tesseract/worker.min.js')
+  // Each in-flight job is keyed by `${action}-${jobId}`.
+  const pending = new Map<string, { resolve: (v: unknown) => void; reject: (e: unknown) => void }>()
+  let progressHandler: ((status: string, pct: number) => void) | undefined = onPhase
+
+  w.addEventListener('message', (ev) => {
+    const m = ev.data as { status?: string; action?: string; jobId?: string; data?: unknown }
+    const key = `${m.action}-${m.jobId}`
+    if (m.status === 'progress') {
+      const d = (m.data ?? {}) as { status?: string; progress?: number }
+      progressHandler?.(d.status ?? '', Math.round((d.progress ?? 0) * 100))
+      return
+    }
+    const slot = pending.get(key)
+    if (!slot) return
+    if (m.status === 'resolve') { pending.delete(key); slot.resolve(m.data) }
+    else if (m.status === 'reject') { pending.delete(key); slot.reject(new Error(`${m.action} rejected: ${m.data}`)) }
+  })
+  w.addEventListener('error', (ev) => {
+    for (const slot of pending.values()) slot.reject(new Error(`worker error: ${ev.message || String(ev)}`))
+    pending.clear()
+  })
+
+  const sendJob = <T>(action: string, payload: unknown, timeoutMs = 90_000): Promise<T> => {
+    const jobId = `j${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    return new Promise<T>((resolve, reject) => {
+      pending.set(`${action}-${jobId}`, { resolve: resolve as (v: unknown) => void, reject })
+      const timer = setTimeout(() => {
+        if (pending.delete(`${action}-${jobId}`)) reject(new Error(`${action} timed out after ${timeoutMs}ms`))
+      }, timeoutMs)
+      // Wrap resolve/reject so the timer is always cleared.
+      const slot = pending.get(`${action}-${jobId}`)!
+      const origR = slot.resolve, origJ = slot.reject
+      slot.resolve = (v) => { clearTimeout(timer); origR(v) }
+      slot.reject = (e) => { clearTimeout(timer); origJ(e) }
+      w.postMessage({ workerId: 'pdfbos', jobId, action, payload })
+    })
+  }
+
+  // 1. load wasm core
+  await sendJob('load', { options: { lstmOnly: true, corePath: '/tesseract/', logging: false } })
+  // 2. load eng.traineddata (or other lang from /tesseract/)
+  await sendJob('loadLanguage', {
+    langs: lang,
+    options: {
+      langPath: '/tesseract/',
+      cacheMethod: 'none',
+      gzip: false,
+      lstmOnly: true,
+    },
+  })
+  // 3. initialize tesseract API
+  await sendJob('initialize', { langs: lang, oem: 1 /* LSTM_ONLY */, config: {} })
+
+  return {
+    async recognize(canvas, onProgress) {
+      progressHandler = onProgress ?? onPhase
+      const pngBytes = await canvasToPngBytes(canvas)
+      const result = await sendJob<TessRecognizeResult>('recognize', {
+        image: pngBytes,
+        options: {},
+        output: { blocks: true, text: true },
+      })
+      return result
+    },
+    terminate() { w.terminate() },
+  }
+}
+
 export async function runOcrPreviewPage(
   pdfDoc: PDFDocumentProxy,
   pageIndex: number,
   lang: string
 ): Promise<OcrPreviewResult> {
-  const { createWorker, OEM } = await import('tesseract.js')
-  const worker = await createWorker(lang, OEM.LSTM_ONLY, tesseractOptions(lang,
-    (m) => console.log('[ocr]', m.status, Math.round((m.progress ?? 0) * 100) + '%')))
+  const worker = await spawnTessWorker(lang,
+    (s, p) => console.log('[ocr]', s, p + '%'))
   try {
     const pdfPage = await pdfDoc.getPage(pageIndex + 1)
     const canvas = await renderPageToCanvas(pdfPage, OCR_RENDER_SCALE)
@@ -306,12 +410,12 @@ export async function runOcrPreviewPage(
     const words: OcrWord[] = []
     const lines: Array<{ text: string; avgConfidence: number }> = []
 
-    for (const block of result.data.blocks ?? []) {
+    for (const block of result.blocks ?? []) {
       for (const para of block.paragraphs) {
         for (const line of para.lines) {
-          const lineWords = line.words.filter(w => w.text.trim())
+          const lineWords = line.words.filter((w) => w.text.trim())
           if (lineWords.length === 0) continue
-          const lineText = lineWords.map(w => w.text).join(' ')
+          const lineText = lineWords.map((w) => w.text).join(' ')
           const avgConf = lineWords.reduce((s, w) => s + w.confidence, 0) / lineWords.length
           lines.push({ text: lineText, avgConfidence: avgConf })
           for (const word of lineWords) {
@@ -323,7 +427,7 @@ export async function runOcrPreviewPage(
 
     return { canvasDataUrl, words, lines }
   } finally {
-    await worker.terminate()
+    worker.terminate()
   }
 }
 
@@ -343,33 +447,21 @@ export async function runOcr(
   cancelledRef: { current: boolean },
   lang = 'eng'
 ): Promise<Uint8Array> {
-  const { createWorker, OEM } = await import('tesseract.js')
-
-  // Wire tesseract's internal logger to the progress modal so the user sees the
-  // load phases ("loading tesseract core", "loading eng.traineddata", etc.)
-  // instead of a frozen "Loading OCR engine…" while ~10 MB of assets initialise.
+  // Surface init phases ("loading tesseract core", "loading language traineddata",
+  // "initializing api") in the progress modal so the user sees movement during
+  // the long first-time wasm + traineddata load.
   let recognising = false
-  const tessLogger = (m: { status: string; progress: number }) => {
-    const pct = Math.round((m.progress ?? 0) * 100)
-    console.log('[ocr]', m.status, pct + '%')
-    if (recognising) return  // suppress per-page recognition spam — page counter is more informative
-    onProgress({ current: 0, total: pageIndices.length, status: `${m.status} ${pct}%` })
+  const onPhase = (status: string, pct: number) => {
+    console.log('[ocr]', status, pct + '%')
+    if (recognising) return  // per-page recognition logs swamp the counter; ignore
+    onProgress({ current: 0, total: pageIndices.length, status: `${status} ${pct}%` })
   }
 
   onProgress({ current: 0, total: pageIndices.length, status: 'Checking OCR assets…' })
   await probeTesseractAssets()
 
   onProgress({ current: 0, total: pageIndices.length, status: 'Loading OCR engine…' })
-  let worker
-  try {
-    // Guard against silent hangs — createWorker should resolve in well under 60s on any machine.
-    worker = await Promise.race([
-      createWorker(lang, OEM.LSTM_ONLY, tesseractOptions(lang, tessLogger)),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('createWorker timed out after 60s — worker likely failed to load. Check devtools console for [ocr] log lines.')), 60000))
-    ]) as Awaited<ReturnType<typeof createWorker>>
-  } catch (e) {
-    throw new Error(`Failed to initialise OCR worker — ${e}`)
-  }
+  const worker = await spawnTessWorker(lang, onPhase)
   recognising = true
 
   try {
@@ -395,7 +487,7 @@ export async function runOcr(
 
       // Flatten all words from the recognition tree
       const words: Array<{ text: string; confidence: number; bbox: { x0: number; y0: number; x1: number; y1: number } }> = []
-      for (const block of result.data.blocks ?? []) {
+      for (const block of result.blocks ?? []) {
         for (const para of block.paragraphs) {
           for (const line of para.lines) {
             for (const word of line.words) {
@@ -429,6 +521,6 @@ export async function runOcr(
 
     return libDoc.save()
   } finally {
-    await worker.terminate()
+    worker.terminate()
   }
 }
