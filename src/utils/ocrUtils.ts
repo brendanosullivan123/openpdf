@@ -3,6 +3,10 @@ import { PDFDocument, StandardFonts } from 'pdf-lib'
 
 const OCR_RENDER_SCALE = 2
 
+// Force the scalar (non-SIMD) LSTM core. See spawnTessWorker for why SIMD cores
+// hang during recognition on this ARM64 / WebView2 target.
+const TESSERACT_CORE_PATH = '/tesseract/tesseract-core-lstm.wasm.js'
+
 async function renderPageToCanvas(pdfPage: Awaited<ReturnType<PDFDocumentProxy['getPage']>>, scale: number): Promise<HTMLCanvasElement> {
   const viewport = pdfPage.getViewport({ scale })
   const canvas = document.createElement('canvas')
@@ -222,7 +226,7 @@ async function diagnoseOcrDeep(report: OcrDiagnosticLine[]): Promise<void> {
     const load = await sendJob('load', {
       options: {
         lstmOnly: true,
-        corePath: '/tesseract/',
+        corePath: TESSERACT_CORE_PATH,
         logging: false,
       },
     })
@@ -257,9 +261,29 @@ async function diagnoseOcrDeep(report: OcrDiagnosticLine[]): Promise<void> {
       config: {},
     })
     report.push({
-      label: 'deep: initialize eng (THIS IS WHERE OCR HANGS)',
+      label: 'deep: initialize eng',
       status: init.status === 'resolve' ? 'ok' : 'fail',
       detail: `${init.status} · ${String(init.data).slice(0, 200)}`,
+    })
+    if (init.status !== 'resolve') { w.terminate(); return }
+
+    // Phase 4: recognize a tiny synthetic image. THIS is the step that hangs
+    // with a SIMD core on ARM64/WebView2 — running it here proves the scalar
+    // core actually completes recognition end-to-end.
+    const probe = document.createElement('canvas')
+    probe.width = 240; probe.height = 70
+    const pctx = probe.getContext('2d')!
+    pctx.fillStyle = '#ffffff'; pctx.fillRect(0, 0, probe.width, probe.height)
+    pctx.fillStyle = '#000000'; pctx.font = '40px sans-serif'; pctx.fillText('Test 1234', 12, 48)
+    const probePng = await canvasToPngBytes(probe)
+    const recStart = performance.now()
+    const rec = await sendJob('recognize', { image: probePng, options: {}, output: { blocks: false, text: true } }, 60000)
+    const recMs = Math.round(performance.now() - recStart)
+    const recText = (rec.data as { text?: string } | undefined)?.text?.trim?.() ?? ''
+    report.push({
+      label: 'deep: recognize probe (THIS IS WHERE OCR HUNG)',
+      status: rec.status === 'resolve' ? 'ok' : 'fail',
+      detail: `${rec.status} in ${recMs}ms · text="${recText.slice(0, 40)}"`,
     })
 
     // Always include the full message log so we can see retry/cache-delete activity.
@@ -364,8 +388,14 @@ async function spawnTessWorker(
     })
   }
 
-  // 1. load wasm core
-  await sendJob('load', { options: { lstmOnly: true, corePath: '/tesseract/', logging: false } })
+  // 1. load wasm core.
+  // corePath points at a SPECIFIC .wasm.js file (not the /tesseract/ directory)
+  // to bypass getCore's wasm-feature-detect SIMD selection. On this ARM64
+  // Windows / WebView2 build, the SIMD and relaxed-SIMD cores instantiate and
+  // initialize fine but trap mid-compute inside api.Recognize() — the worker
+  // then hangs with no resolve/reject (observed as "stalls at 0%"). The scalar
+  // LSTM core is slower but runs recognition to completion reliably.
+  await sendJob('load', { options: { lstmOnly: true, corePath: TESSERACT_CORE_PATH, logging: false } })
   // 2. load eng.traineddata (or other lang from /tesseract/)
   await sendJob('loadLanguage', {
     langs: lang,
