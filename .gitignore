@@ -11,3 +11,5 @@ src-tauri/gen/
 public/tesseract/*.js
 public/tesseract/*.wasm
 public/tesseract/*.traineddata
+target/ 
+node_modules/ 
